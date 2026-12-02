@@ -15,9 +15,10 @@ import java.util.concurrent.Executors
 
 /** Forwards skills to the robot process. Motion opens the servo rail first. */
 class AidlBus(context: Context) : RobotBus, ServiceConnection {
-    private val appContext = context
+    private val appContext: Context = context.applicationContext
     private var remote: IBinder? = null
     private var motorOn = false
+    private var startedDark = false
     /** Invoked on the binder thread when Letianpai is bound (and again if rebound). */
     var onConnected: (() -> Unit)? = null
     private var speechCallback: IBinder? = null
@@ -37,6 +38,11 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         remote = service
         Log.i(TAG, "letianpai bound")
         speechCallback?.let { registerSpeechCallback(it) }
+        // A light left on by a previous run (killed app, update) would otherwise stay on: start dark.
+        if (!startedDark) {
+            startedDark = true
+            antennaLight(false, 0)
+        }
         onConnected?.invoke()
     }
 
@@ -94,6 +100,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
 
     override fun antennaLight(on: Boolean, color: Int) {
         if (remote == null) return
+        com.geeui.voice.bus.AntennaLight.guard.lit(on, System.currentTimeMillis())
         val state = if (on) "on" else "off"
         call(
             "setMcuCommand",
@@ -112,6 +119,9 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
 
     override fun showFace(faceId: String) {
         VoiceHud.recordFace(faceId)
+        // RuxFace backend: the face on screen is computed from VoiceHud and sent to RuxFace by VoiceLoop;
+        // GeeUIFace is left alone (no clip decoded behind RuxFace).
+        if (RuxFaceLink.active(appContext)) return
         faceGate.execute { sendFace(faceId) }
     }
 
