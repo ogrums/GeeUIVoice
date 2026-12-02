@@ -31,7 +31,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
     init {
         val intent = Intent("android.intent.action.LETIANPAI")
             .setPackage("com.renhejia.robot.letianpaiservice")
-        context.bindService(intent, this, Context.BIND_AUTO_CREATE)
+        appContext.bindService(intent, this, Context.BIND_AUTO_CREATE)
     }
 
     override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -53,6 +53,22 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
     }
 
     fun connected(): Boolean = remote != null
+
+    /** Unbinds Letianpai and stops the face thread. Safe to call more than once. */
+    fun close() {
+        onConnected = null
+        try {
+            unregisterSpeechCallback()
+        } catch (_: Exception) {
+        }
+        try {
+            appContext.unbindService(this)
+        } catch (_: Exception) {
+        }
+        remote = null
+        motorOn = false
+        faceGate.shutdownNow()
+    }
 
     override fun speechCmd(command: String, data: String) {
         call("setSpeechCmd", command, data)
