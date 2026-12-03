@@ -1,10 +1,9 @@
+/** Phrases qui demandent au robot de regarder : seulement celles-ci déclenchent une photo. */
 package com.geeui.voice.session
 
-/**
- * Phrases that ask the robot to look. Only these take a photo: no camera otherwise,
- * no continuous capture. Matched in code, before the LLM, so the photo leaves with the turn.
- */
+/** Phrases qui demandent au robot de regarder. Seulement celles-là prennent une photo : pas de caméra autrement, pas de capture continue. La décision se fait ici, avant la discussion, pour que la photo parte avec la question. */
 object VisionIntent {
+    /** Formulations reconnues (« qu'est-ce que tu vois », « regarde ça », « lis ça »…). */
     private val PHRASES = listOf(
         "qu'est-ce que tu vois", "qu'est ce que tu vois", "que vois-tu", "que vois tu", "tu vois quoi",
         "tu vois ça", "tu vois ca", "regarde ça", "regarde ca", "regarde ce", "regarde cette",
@@ -14,11 +13,12 @@ object VisionIntent {
         "combien de doigts", "de quelle couleur est", "what do you see", "look at this",
     )
 
+    /** Vrai si la phrase de l'utilisateur demande de regarder. */
     fun wants(text: String): Boolean {
         val t = " " + text.lowercase().replace('’', '\'').replace(Regex("\\s+"), " ").trim() + " "
         return PHRASES.any { t.contains(it) }
     }
 
-    /** Said to the LLM when the camera did not answer, so it does not invent a description. */
+    /** Texte ajouté à la discussion quand la caméra n'a pas pu répondre, pour que le modèle n'invente pas une description. */
     const val BLIND = "(RUX a voulu regarder mais n'a pas pu : caméra indisponible) "
 }

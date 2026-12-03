@@ -1,3 +1,4 @@
+/** Tour de test déclenché par un fichier son, pour vérifier toute la chaîne sans parler au micro. */
 package com.geeui.voice.session
 
 import com.geeui.voice.audio.pcm16ToWav
@@ -7,10 +8,7 @@ import com.geeui.voice.engine.SpeechToText
 import com.geeui.voice.engine.TimingChat
 import com.geeui.voice.engine.TimingTts
 
-/**
- * Safe paths for the adb WAV hook. Anything else is refused, including `..` segments.
- * The recommended drop folder is the app's own external files directory.
- */
+/** Contrôle l'accès au test par fichier son : seules certaines dossiers sont autorisés, et le fichier doit se terminer par .wav. */
 object WavTestAccess {
     const val ACTION = "com.geeui.voice.TEST_WAV"
 
@@ -22,6 +20,7 @@ object WavTestAccess {
         "/data/local/tmp/geeui/",
     )
 
+    /** Vrai si ce chemin a le droit d'être utilisé comme entrée de test. */
     fun allowedPath(path: String): Boolean {
         if (path.isEmpty() || path.any { it == '\u0000' || it == '\n' || it == '\r' }) return false
         val n = path.replace('\\', '/')
@@ -31,13 +30,14 @@ object WavTestAccess {
     }
 }
 
+/** Balises trouvées dans la réponse (visage, émotion, actions). */
 data class WavTestTags(
     val face: String = "",
     val emotion: String = "",
     val actions: List<String> = emptyList(),
 )
 
-/** Sidecar emotion2vec label after STT, or empty when the sidecar did not answer. */
+/** Émotion entendue dans le fichier, renvoyée par le sidecar, ou vide s'il n'a pas répondu. */
 data class WavTestAudio(
     val emotion: String = "",
     val confidence: Double = 0.0,
@@ -45,6 +45,7 @@ data class WavTestAudio(
     val rawConfidence: Double = 0.0,
 )
 
+/** Durées mesurées pendant le tour (transcription, premier mot, premier son, total). */
 data class WavTestTimings(
     val stt: Long = 0,
     val firstToken: Long = 0,
@@ -52,6 +53,7 @@ data class WavTestTimings(
     val total: Long = 0,
 )
 
+/** Compte rendu complet d'un tour de test : texte entendu, réponse, visages, durées, erreur éventuelle. */
 data class WavTestResult(
     val ok: Boolean,
     val path: String = "",
@@ -66,6 +68,7 @@ data class WavTestResult(
     val faces: List<FaceEvent> = emptyList(),
     val faceDuringSpeech: String = "",
 ) {
+    /** Écrit le compte rendu dans un fichier facile à relire. */
     fun toJson(): String = buildString {
         append("{\n")
         field("ok", ok, last = false)
@@ -108,10 +111,12 @@ data class WavTestResult(
     }
 
     companion object {
+        /** Construit un compte rendu d'échec, avec le chemin et le message d'erreur. */
         fun fail(path: String, error: String) = WavTestResult(ok = false, path = path, error = error)
     }
 }
 
+/** Met un texte entre guillemets pour le fichier de résultat. */
 internal fun q(value: String): String = buildString {
     append('"')
     for (c in value) when (c) {
@@ -125,10 +130,12 @@ internal fun q(value: String): String = buildString {
     append('"')
 }
 
+/** Noms d'émotions reconnus dans les balises d'une réponse de test. */
 private val EMOTIONS = setOf("happy", "sad", "angry", "fear", "surprise", "disgust", "neutral")
+/** Motif qui trouve une balise entre crochets dans la réponse. */
 private val TAG = Regex("\\[([^\\]]{1,80})]")
 
-/** Emotion tag at the start, other [tags] as actions (rappel, oubli, marche…). */
+/** Lit la balise d'émotion en tête et les autres balises (actions, rappels…) dans une réponse brute. */
 fun extractTags(raw: String, face: String = ""): WavTestTags {
     var emotion = ""
     val actions = mutableListOf<String>()
@@ -142,10 +149,7 @@ fun extractTags(raw: String, face: String = ""): WavTestTags {
     return WavTestTags(face = face, emotion = emotion, actions = actions)
 }
 
-/**
- * One WAV file in place of the microphone: STT → chat → TTS, with per-stage timings.
- * VAD is skipped: the file is already a complete utterance.
- */
+/** Exécute un tour complet à partir d'un fichier son : transcription, discussion, parole, puis compte rendu. */
 class WavTestTurn(
     private val stt: SpeechToText,
     private val session: VoiceSession,
@@ -154,6 +158,7 @@ class WavTestTurn(
     private val now: () -> Long = { System.currentTimeMillis() },
     private val sampleRate: Int = 16_000,
 ) {
+    /** Lance le tour sur ce fichier et renvoie le compte rendu (succès ou erreur expliquée). */
     fun run(
         wav: ByteArray,
         path: String = "",

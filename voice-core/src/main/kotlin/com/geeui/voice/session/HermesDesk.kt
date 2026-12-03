@@ -1,28 +1,21 @@
+/** Confier une tâche à Hermes, lire un résultat, et suivre ce qui est en attente. */
 package com.geeui.voice.session
 
 import com.geeui.voice.engine.jsonUnquote
 import java.text.Normalizer
 
-/** HTTP answer from the sidecar: status code (0 = no answer) and body. */
+/** Réponse HTTP du sidecar : le code (0 = pas de réponse) et le contenu. */
 data class HermesHttp(val code: Int, val body: String?)
 
-/** Counts from GET /hermes/tasks, for the badge and the light. */
+/** Compte des tâches Hermes (service allumé, résultats non lus, tâches en cours), pour le bandeau et la lumière. */
 data class HermesState(val enabled: Boolean, val unread: Int, val running: Int)
 
-/**
- * Tasks handed to Hermes Agent through the sidecar (/hermes/…).
- *
- * « Confie à Hermes de … » creates a task, « lis le résultat » reads the last one aloud
- * (a short summary made by the sidecar), « où en est Hermes » gives the progress.
- * The sidecar owns the phrase rules (POST /hermes/intent) and the task list; this class
- * only asks it when a sentence could be about Hermes, so ordinary turns cost no request.
- * Never throws: a network error gives a short spoken excuse or null.
- */
+/** Passe par le sidecar pour confier une tâche à Hermes, lire un résultat, ou donner l'état. Le robot répond tout de suite, sans appeler le modèle de discussion. */
 class HermesDesk(
     private val get: (path: String) -> HermesHttp,
     private val post: (path: String, json: String) -> HermesHttp,
 ) {
-    /** Text to say when [text] is a Hermes phrase, or null to let the normal turn run. */
+    /** Si la phrase concerne Hermes, renvoie le texte à dire. Sinon, renvoie rien pour laisser le tour normal se dérouler. */
     fun handle(text: String): String? {
         if (!mayConcern(text)) return null
         val intent = post("/hermes/intent", "{\"text\":${quote(text)}}")
@@ -35,6 +28,7 @@ class HermesDesk(
         }
     }
 
+    /** Crée une tâche Hermes à partir de la demande de l'utilisateur, et prépare la phrase de confirmation. */
     private fun create(prompt: String?): String {
         if (prompt.isNullOrBlank()) return ASK_WHAT
         val answer = post("/hermes/tasks", "{\"prompt\":${quote(prompt)}}")
@@ -45,7 +39,7 @@ class HermesDesk(
         }
     }
 
-    /** A bare « lis le résultat » only speaks when there is something from Hermes to read. */
+    /** Lit un résultat en attente. Une simple « lis le résultat » ne parle que s'il y a vraiment quelque chose à dire. */
     private fun read(explicit: Boolean): String? {
         if (!explicit) {
             val state = state() ?: return null
@@ -60,13 +54,14 @@ class HermesDesk(
         }
     }
 
+    /** Prépare une courte phrase sur le nombre de résultats et de tâches en cours. */
     private fun status(): String {
         val state = state() ?: return UNREACHABLE
         if (!state.enabled) return DISABLED
         return statusLine(state)
     }
 
-    /** GET /hermes/tasks, or null when the sidecar does not answer. */
+    /** Demande l'état au sidecar, ou rien s'il ne répond pas. */
     fun state(): HermesState? {
         val answer = get("/hermes/tasks")
         if (answer.code == 503) return HermesState(false, 0, 0)
@@ -82,6 +77,7 @@ class HermesDesk(
         const val NO_TASK = "Hermes n'a encore aucune tâche à me rendre."
         const val EMPTY = "Hermes a terminé, mais sans rien répondre."
 
+        /** Met l'état en une courte phrase lisible (pour l'écran ou le journal). */
         fun statusLine(state: HermesState): String = when {
             state.unread > 0 && state.running > 0 ->
                 "Hermes a ${plural(state.unread, "résultat")} prêt et ${plural(state.running, "tâche")} en cours."
@@ -90,24 +86,28 @@ class HermesDesk(
             else -> "Hermes n'a rien en cours."
         }
 
+        /** Accorde un mot au pluriel selon le nombre. */
         private fun plural(n: Int, word: String): String =
             (if (n == 1) (if (word == "tâche") "une" else "un") else n.toString()) + " " + word + if (n > 1) "s" else ""
 
         private val HERMES = Regex("\\b(hermes|hermesse|erm[e]s|air ?mess)\\b")
         private val RESULT = Regex("\\bresultats?\\b")
 
+        /** Normalise le texte (minuscules, accents) pour y chercher des mots. */
         fun fold(text: String): String =
             Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
                 .lowercase().replace('’', '\'')
 
+        /** Vrai si la phrase cite Hermes. */
         fun mentionsHermes(text: String): Boolean = HERMES.containsMatchIn(fold(text))
 
-        /** Cheap local filter: only these sentences go to the sidecar. */
+        /** Filtre local rapide : seules ces phrases sont envoyées au sidecar. */
         fun mayConcern(text: String): Boolean {
             val t = fold(text)
             return HERMES.containsMatchIn(t) || (RESULT.containsMatchIn(t) && t.length <= 40)
         }
 
+        /** Met un texte entre guillemets pour l'envoyer en JSON. */
         fun quote(s: String): String = buildString {
             append('"')
             for (c in s) when (c) {
@@ -121,7 +121,7 @@ class HermesDesk(
             append('"')
         }
 
-        /** First top-level-ish string field "key":"…" (the sidecar answers are flat). */
+        /** Lit un champ texte dans une réponse simple du sidecar. */
         fun field(raw: String, key: String): String? {
             val marker = "\"$key\""
             var at = raw.indexOf(marker)
@@ -132,6 +132,7 @@ class HermesDesk(
             return if (rest.startsWith("\"")) jsonUnquote(rest) else null
         }
 
+        /** Lit un nombre dans une réponse simple du sidecar. */
         fun number(raw: String, key: String): Int =
             Regex("\"$key\"\\s*:\\s*(\\d+)").find(raw)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     }

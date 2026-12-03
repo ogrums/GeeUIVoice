@@ -1,3 +1,4 @@
+/** Un tour de conversation : d'abord les commandes directes, puis la discussion, la voix, le visage et le retour au repos. */
 package com.geeui.voice.session
 
 import com.geeui.voice.bus.IDLE_FACE
@@ -21,12 +22,10 @@ import com.geeui.voiceemo.EmotionTurn
 import com.geeui.voiceemo.Mood
 import com.geeui.voiceemo.TextAffect
 
+/** Où en est la conversation : au repos, en train d'écouter, ou en train de parler. */
 enum class Dialogue { Idle, Listening, Speaking }
 
-/**
- * One spoken turn. A known phrase hits the robot and does not call the LLM
- * or the emotion pose. Otherwise the answer is spoken in one clip.
- */
+/** Mène un tour complet : commandes connues d'abord (« avance »), photo si on demande de regarder, tâche Hermes si on la confie, sinon discussion, posture, parole, puis retour au repos. */
 class VoiceSession(
     private val bus: RobotBus,
     private val tts: TextToSpeech,
@@ -49,13 +48,14 @@ class VoiceSession(
     private val hermes: HermesDesk? = null,
 ) {
     private val skills = SkillRouter(bus, charging)
-    /** Walk or go home, waiting for « oui ». */
+    /** Action en attente d'un « oui » (avancer ou rentrer). */
     private var pending: RobotAction? = null
     private var pendingAt = 0L
+    /** État actuel de la conversation (repos, écoute, parole). */
     var state: Dialogue = Dialogue.Idle
         private set
 
-    /** Takes the photo for a vision phrase and attaches it to the next chat turn. */
+    /** Si la phrase demande de regarder, prend une photo et la joint au prochain tour de discussion. Si la caméra échoue, le modèle est prévenu de ne pas inventer ce qu'il voit. */
     private fun look(text: String): String {
         val shoot = camera ?: return text
         if (!VisionIntent.wants(text)) return text
@@ -69,6 +69,7 @@ class VoiceSession(
         return text
     }
 
+    /** Traite une phrase de l'utilisateur et renvoie le texte qui a été dit (ou une phrase courte de confirmation). C'est le cœur d'un tour. */
     fun onUserText(text: String): String {
         state = Dialogue.Listening
         val waiting = pending
@@ -239,8 +240,10 @@ class VoiceSession(
         return whole
     }
 
+    /** Vrai si cette personne a le droit de faire ce type d'action (liste venue du sidecar, ou tout le monde si la liste est absente). */
     private fun allowed(kind: String): Boolean = allowedActions()?.contains(kind) ?: true
 
+    /** Lance l'action, ou demande d'abord confirmation pour marcher et rentrer, ou refuse poliment si ce n'est pas autorisé. */
     private fun act(action: RobotAction) {
         when {
             !allowed(action.kind) -> say(REFUSED)
@@ -253,6 +256,7 @@ class VoiceSession(
         }
     }
 
+    /** Exécute vraiment l'action (commande ou lumière). */
     private fun run(action: RobotAction) {
         val hit = action.hit
         if (hit != null) {
@@ -262,11 +266,7 @@ class VoiceSession(
         }
     }
 
-    /**
-     * Initiative from the sidecar (reminder, follow-up): say [text] as is, with its leading
-     * emotion tag driving face and voice, without calling the LLM or the skills.
-     * Also used for the short confirmation / refusal lines of action tags.
-     */
+    /** Dit un texte tel quel, sans repasser par la discussion (initiative du sidecar, ou courte confirmation). L'éventuelle balise d'émotion en tête pilote le visage et la voix. */
     fun say(text: String): String {
         state = Dialogue.Speaking
         val tags = com.geeui.voiceemo.EmotionTagParser()
@@ -295,7 +295,7 @@ class VoiceSession(
         return whole
     }
 
-    /** Kokoro reads '*' and emoji aloud. Keep letters, spaces and normal punctuation. */
+    /** Nettoie le texte avant de le lire : les emoji et certains symboles seraient épeler, on ne garde que les lettres, espaces et ponctuations habituelles. Les balises internes du sidecar ne sont jamais lues. */
     private fun spoken(raw: String): String {
         // Sidecar tags such as [rappel:2026-11-10T19:30|linge] are read by the sidecar, never spoken.
         var s = raw.replace(Regex("\\[[a-zA-Z_]+:[^\\]\\n]{0,120}]"), "")
@@ -316,7 +316,7 @@ class VoiceSession(
         const val REFUSED = "Je n'ai pas le droit de faire ça pour toi."
         private val NO = Regex("^\\W*(non|nan|stop|attends|annule|pas maintenant)\\b", RegexOption.IGNORE_CASE)
 
-        /** Local phrase skill → action kind, for allowed_actions. */
+        /** Traduit une commande locale (avancer, volume…) en type d'action, pour vérifier les droits. */
         fun kindOf(skill: String): String = when (skill) {
             "actin" -> "move"
             "goHome" -> "home"
