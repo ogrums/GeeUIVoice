@@ -1,3 +1,4 @@
+/** Dialogue avec le serveur Lemonade (et le sidecar) : transcription, discussion, voix, émotion entendue et photo. */
 package com.geeui.voice.engine
 
 import java.io.BufferedReader
@@ -5,12 +6,9 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * LAN client for a Lemonade server (OpenAI-compatible).
- * Uses HttpURLConnection so it runs on Android 11 (no java.net.http).
- * Base is http://HOST:13305/api/v1 on a PC, not on the robot.
- */
+/** Client HTTP vers le serveur de transcription, de discussion et de voix. Il choisit aussi les modèles disponibles, transcrit, discute, et lit les informations renvoyées (émotion de la voix, prénom de la personne, actions autorisées). */
 class LemonadeClient(
+    /** Adresse de base du serveur (Lemonade ou sidecar). */
     val baseUrl: String,
     private val apiKey: String = "lemonade",
     private val chatModel: String = "gemma4e-flash-e2b-FLM",
@@ -21,14 +19,14 @@ class LemonadeClient(
     @Volatile private var resolvedStt: String? = null
     @Volatile private var resolvedChat: String? = null
     @Volatile private var resolvedTts: String? = null
-    /** JPEG sent with the next chat turn only, then dropped (never kept). */
+    /** Joint une photo à la prochaine question seulement ; elle est oubliée ensuite. */
     @Volatile private var nextImage: ByteArray? = null
 
     fun attachImage(jpeg: ByteArray) {
         nextImage = jpeg
     }
 
-    /** Model id actually sent to /audio/transcriptions. Falls back to Whisper-Small. */
+    /** Choisit le modèle de transcription réellement disponible sur le serveur, en respectant le nom demandé si possible. */
     fun resolveStt(): String {
         resolvedStt?.let { return it }
         val names = listModels()
@@ -44,10 +42,7 @@ class LemonadeClient(
         return picked
     }
 
-    /**
-     * Chat model from `-e chat`. Empty means the first installed model that is
-     * not whisper and not kokoro. Never sends the placeholder name "llama".
-     */
+    /** Choisit le modèle de discussion disponible, ou le premier modèle de discussion trouvé. */
     fun resolveChat(): String {
         resolvedChat?.let { return it }
         val names = listModels()
@@ -58,18 +53,20 @@ class LemonadeClient(
         return picked
     }
 
+    /** Trouve dans la liste un nom de modèle égal, ou qui contient le nom demandé. */
     private fun match(asked: String, names: List<String>): String? =
         names.firstOrNull { it.equals(asked, ignoreCase = true) }
             ?: names.firstOrNull {
                 it.endsWith("/$asked", ignoreCase = true) || it.endsWith(":$asked", ignoreCase = true)
             }
 
+    /** Vrai si ce nom ressemble à un modèle de discussion (et non à une voix ou une transcription). */
     private fun isChat(id: String): Boolean {
         val n = id.lowercase()
         return !n.contains("whisper") && !n.contains("kokoro") && !n.contains("tts") && !isTts(id)
     }
 
-    /** TTS model from `-e tts`. Unknown id falls back to kokoro, or the first speech model. */
+    /** Choisit le modèle de voix disponible. */
     fun resolveTts(): String {
         resolvedTts?.let { return it }
         val names = listModels()
@@ -84,10 +81,12 @@ class LemonadeClient(
         return picked
     }
 
+    /** Vrai si ce nom ressemble à un modèle de voix. */
     private fun isTts(id: String): Boolean {
         val n = id.lowercase()
         return n.contains("kokoro") || n.contains("piper") || n.contains("tts") || n.contains("speech")
     }
+    /** Envoie la phrase au modèle de discussion et renvoie le texte de la réponse (sans diffusion au fur et à mesure). */
     fun chat(userText: String): String {
         val body = messages(userText, stream = false)
         val raw = post("/chat/completions", "application/json", body.toByteArray())
@@ -104,26 +103,30 @@ class LemonadeClient(
         return contentText(raw.substring(at + marker.length)) ?: ""
     }
 
+    /** Émotion reconnue dans la voix de l'utilisateur (ou « neutral »). */
     var lastAudioEmotion: String = "neutral"
         private set
+    /** Certitude associée à cette émotion. */
     var lastAudioConfidence: Double = 0.0
         private set
-    /** ONNX class before parse_label (e.g. disgusted, other). Same as lastAudioEmotion when they match. */
+    /** Émotion brute renvoyée par le serveur, avant interprétation. */
     var lastAudioEmotionRaw: String = "neutral"
         private set
+    /** Certitude brute renvoyée par le serveur. */
     var lastAudioRawConfidence: Double = 0.0
         private set
 
-    /** Sidecar « qui parle » : Paul, Invité, ou vide si la fonction est éteinte. */
+    /** Prénom de la personne reconnue, s'il est connu. */
     var lastSpeakerName: String = ""
         private set
-    /** adulte, enfant, invite, ou vide si le sidecar n'en dit rien. */
+    /** Rôle de la personne (par exemple enfant ou invité), s'il est connu. */
     var lastSpeakerRole: String = ""
         private set
-    /** Balises d'action permises pour cette personne ; null = pas de restriction (champ absent). */
+    /** Actions autorisées pour cette personne, ou rien si aucune restriction n'a été envoyée. */
     var lastAllowedActions: Set<String>? = null
         private set
 
+    /** Envoie l'enregistrement à transcrire et renvoie le texte. Met aussi à jour l'émotion entendue et l'identité du locuteur quand le serveur les fournit. */
     fun transcribe(wav: ByteArray): String {
         lastAudioEmotion = "neutral"
         lastAudioConfidence = 0.0
@@ -135,6 +138,7 @@ class LemonadeClient(
         return transcribeCore(wav)
     }
 
+    /** Fait l'appel de transcription proprement dit (fichier envoyé comme formulaire). */
     private fun transcribeCore(wav: ByteArray): String {
         val boundary = "----geeui${System.nanoTime()}"
         val head = (
@@ -173,7 +177,7 @@ class LemonadeClient(
         return unquote(raw.substring(at + marker.length).trimStart()).trim()
     }
 
-    /** ["a","b"] → {a, b} ; absent ou null → null. */
+    /** Lit une liste de mots dans une réponse JSON, pour une clé donnée. */
     private fun stringList(raw: String, key: String): Set<String>? {
         val marker = "\"$key\":"
         val at = raw.indexOf(marker)
@@ -185,12 +189,14 @@ class LemonadeClient(
         return Regex("\"([^\"]*)\"").findAll(rest.substring(1, end)).map { it.groupValues[1] }.toSet()
     }
 
+    /** Lit un texte dans une réponse JSON, pour une clé donnée. */
     private fun stringField(raw: String, key: String): String? {
         val marker = "\"$key\":"
         val at = raw.indexOf(marker)
         return if (at < 0) null else unquote(raw.substring(at + marker.length).trimStart())
     }
 
+    /** Lit un nombre dans une réponse JSON, pour une clé donnée. */
     private fun numberField(raw: String, key: String): Double? {
         val marker = "\"$key\":"
         val at = raw.indexOf(marker)
@@ -199,7 +205,7 @@ class LemonadeClient(
         return tail.takeWhile { it.isDigit() || it == '.' || it == '-' || it == '+' || it == 'e' || it == 'E' }.toDoubleOrNull()
     }
 
-    /** [speed] is sent only when it differs from 1 (Lemonade passes it to Kokoro). */
+    /** Demande au serveur de lire un texte et renvoie le fichier son. Si le format mp3 est refusé, réessaie sans préciser le format. */
     fun speech(text: String, voice: String, speed: Float = 1f): ByteArray {
         val model = resolveTts()
         if (model.isBlank()) return ByteArray(0)
@@ -215,7 +221,7 @@ class LemonadeClient(
         }
     }
 
-    /** SSE chat. [onDelta] fires per token so TTS can start on the first sentence. */
+    /** Demande une réponse au fur et à mesure, et transmet chaque morceau de texte dès qu'il arrive. */
     fun chatStream(userText: String, onDelta: (String) -> Unit) {
         val model = resolveChat()
         if (model.isBlank()) {
@@ -257,6 +263,7 @@ class LemonadeClient(
         }
     }
 
+    /** Envoie un message au serveur et renvoie la réponse sous forme de texte. */
     private fun post(path: String, contentType: String, body: ByteArray): String {
         return try {
             String(postBytes(path, contentType, body))
@@ -265,6 +272,7 @@ class LemonadeClient(
         }
     }
 
+    /** Demande au serveur la liste des modèles installés. */
     private fun listModels(): List<String> {
         var conn: HttpURLConnection? = null
         return try {
@@ -290,6 +298,7 @@ class LemonadeClient(
         }
     }
 
+    /** Envoie un message au serveur et renvoie la réponse brute (un fichier son, par exemple). */
     private fun postBytes(path: String, contentType: String, body: ByteArray): ByteArray {
         val conn = open(path, contentType)
         try {
@@ -305,6 +314,7 @@ class LemonadeClient(
         }
     }
 
+    /** Ouvre une connexion HTTP vers ce chemin, avec le bon type de contenu et le délai d'attente. */
     private fun open(
         path: String,
         contentType: String,
@@ -329,6 +339,7 @@ class LemonadeClient(
         const val SPOKEN_ERROR = "Désolé, je n'arrive pas à joindre le serveur."
     }
 
+    /** Prépare le message de discussion (consigne, phrase de l'utilisateur, photo éventuelle). */
     private fun messages(userText: String, stream: Boolean): String {
         val sys = systemPrompt.trim()
         val system = if (sys.isEmpty()) "" else """{"role":"system","content":${json(sys)}},"""
@@ -339,14 +350,14 @@ class LemonadeClient(
         return """{"model":"${resolveChat()}"$flag,"messages":[$system{"role":"user","content":$content}]}"""
     }
 
-    /** OpenAI multimodal content: the question, then the photo as a data URL. */
+    /** Construit le contenu d'un message qui contient à la fois du texte et une photo (encodée pour le transport). */
     internal fun userContent(text: String, jpeg: ByteArray): String {
         val b64 = java.util.Base64.getEncoder().encodeToString(jpeg)
         return """[{"type":"text","text":${json(text)}},""" +
             """{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,$b64"}}]"""
     }
 
-    /** Only a quoted message. `null`, finish_reason and token counts are not speech. */
+    /** Extrait le texte utile d'un morceau de réponse en flux. */
     private fun contentText(raw: String): String? {
         val s = raw.trimStart()
         if (s.isEmpty() || s[0] != '"') return null
@@ -358,15 +369,19 @@ class LemonadeClient(
         return text
     }
 
+    /** Met un texte entre guillemets pour l'envoyer en JSON. */
     private fun json(value: String): String =
         "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
 
+    /** Enlève les guillemets et les codes d'échappement d'un texte JSON. */
     private fun unquote(raw: String): String = jsonUnquote(raw)
 }
 
+/** Discussion qui passe par Lemonade, y compris en flux et avec une photo. */
 class LemonadeChat(private val client: LemonadeClient) : Chat, StreamingChat {
     override fun reply(userText: String): String = client.chat(userText)
 
+    /** Joint une photo à la prochaine question seulement ; elle est oubliée ensuite. */
     override fun attachImage(jpeg: ByteArray) = client.attachImage(jpeg)
 
     override fun stream(userText: String, onDelta: (String) -> Unit) {
@@ -374,6 +389,7 @@ class LemonadeChat(private val client: LemonadeClient) : Chat, StreamingChat {
     }
 }
 
+/** Voix qui passe par Lemonade. La voix française ou anglaise est choisie selon la langue, et la vitesse d'émotion est demandée au serveur si possible. */
 class LemonadeTts(
     private val client: LemonadeClient,
     private val voice: String = "",
@@ -396,28 +412,37 @@ class LemonadeTts(
     }
 }
 
+/** Transcription qui passe par Lemonade. */
 class LemonadeStt(private val client: LemonadeClient) : SpeechToText {
+    /** Envoie l'enregistrement à transcrire et renvoie le texte. Met aussi à jour l'émotion entendue et l'identité du locuteur quand le serveur les fournit. */
     override fun transcribe(pcm16le: ByteArray, sampleRate: Int): String = client.transcribe(pcm16le)
 }
 
-/** Sidecar adds audio emotion; network, HTTP and decode errors retain plain Lemonade STT. */
+/** Transcription par le sidecar, qui ramène aussi l'émotion de la voix et l'identité de la personne. En cas d'échec, on reprend sur Lemonade. */
 class EmotionStt(
     private val sidecar: LemonadeClient,
     private val fallback: LemonadeStt,
     private val onSidecarResult: (Boolean) -> Unit = {},
 ) : SpeechToText {
+    /** Dernière émotion entendue, déjà mise en forme pour le reste de l'application. */
     var lastAudioAffect = com.geeui.voiceemo.Affect.UNKNOWN
         private set
-    /** Prénom reconnu par le sidecar pour la dernière phrase, vide sinon. */
+    /** Prénom renvoyé par le sidecar pour ce tour. */
     val lastSpeakerName: String get() = sidecar.lastSpeakerName
+    /** Rôle renvoyé par le sidecar pour ce tour. */
     val lastSpeakerRole: String get() = sidecar.lastSpeakerRole
-    /** null quand le sidecar ne restreint rien (reconnaissance éteinte ou sidecar en panne). */
+    /** Actions autorisées renvoyées par le sidecar pour ce tour. */
     val lastAllowedActions: Set<String>? get() = sidecar.lastAllowedActions
+    /** Émotion de la voix renvoyée par le sidecar. */
     val lastAudioEmotion: String get() = sidecar.lastAudioEmotion
+    /** Certitude de cette émotion. */
     val lastAudioConfidence: Double get() = sidecar.lastAudioConfidence
+    /** Émotion brute renvoyée par le sidecar. */
     val lastAudioEmotionRaw: String get() = sidecar.lastAudioEmotionRaw
+    /** Certitude brute renvoyée par le sidecar. */
     val lastAudioRawConfidence: Double get() = sidecar.lastAudioRawConfidence
 
+    /** Envoie l'enregistrement à transcrire et renvoie le texte. Met aussi à jour l'émotion entendue et l'identité du locuteur quand le serveur les fournit. */
     override fun transcribe(pcm16le: ByteArray, sampleRate: Int): String {
         val raw = sidecar.transcribe(pcm16le)
         return if (!raw.startsWith("ERR ") && !raw.startsWith("<") && !raw.startsWith("{")) {
@@ -435,18 +460,14 @@ class EmotionStt(
     }
 }
 
-/** `,"speed":1.08` or empty. Locale-free so a French device never writes `1,08`. */
+/** Prépare le champ de vitesse à envoyer au serveur, borné entre 0,5 et 2. Vide s'il n'y a rien à changer. */
 internal fun speedField(speed: Float): String {
     if (speed == 1f || speed.isNaN()) return ""
     val v = speed.coerceIn(0.5f, 2f)
     return ",\"speed\":" + String.format(java.util.Locale.ROOT, "%.3f", v)
 }
 
-/**
- * Reads one JSON string literal at the start of [raw] (after the opening quote) and decodes
- * its escapes: \n, \t, \r, \b, \f, \/, \", \\ and \uXXXX (surrogate pairs too).
- * A bare value that is not a string comes back as is (first 200 chars).
- */
+/** Décode un texte JSON entre guillemets (retours à la ligne, accents écrits en codes, etc.). */
 internal fun jsonUnquote(raw: String): String {
     if (raw.isEmpty() || raw[0] != '"') return raw.take(200)
     val out = StringBuilder()
@@ -483,7 +504,7 @@ internal fun jsonUnquote(raw: String): String {
     return out.toString()
 }
 
-/** True when [text] is an HTTP or client error payload, not a user utterance or model reply. */
+/** Vrai si le texte ressemble à une erreur de serveur plutôt qu'à une vraie réponse, pour éviter de la lire à voix haute. */
 fun isErrorText(text: String): Boolean {
     val t = text.trimStart()
     return t.startsWith("ERR ") ||
@@ -491,6 +512,7 @@ fun isErrorText(text: String): Boolean {
         t.startsWith("<html", ignoreCase = true)
 }
 
+/** Note une erreur du serveur dans le journal, en la raccourcissant. */
 internal fun logLemonadeError(detail: String) {
     val short = detail.replace("\n", " ").take(240)
     System.err.println("GeeUIVoice lemonade: $short")

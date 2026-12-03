@@ -1,10 +1,7 @@
+/** Voix Phonon (serveur Gradium) et bascule automatique vers une autre voix si elle échoue. */
 package com.geeui.voice.engine
 
-/**
- * Gradium Phonon through ptts-openai-server (Docker, port 8880), OpenAI /v1/audio/speech.
- * The server only accepts speed 1.0, so no speed is sent: [speedApplied] stays false and
- * the player applies the emotion speed on the robot. [post] is the HTTP call so tests stay offline.
- */
+/** Lit le texte avec la voix Phonon, via un petit serveur au format habituel. Ce serveur n'accepte pas de changer la vitesse : le lecteur du robot s'en charge. L'appel réseau est injecté pour que les tests puissent tourner hors ligne. */
 class PhononTts(
     private val voice: String = VOICE,
     private val post: (body: String) -> ByteArray,
@@ -21,15 +18,16 @@ class PhononTts(
     }
 
     companion object {
+        /** Voix Phonon par défaut (Hélène). */
         const val VOICE = "Hélène"
 
-        /** mp3: a streamed wav has no length in its header. */
+        /** Prépare le message envoyé au serveur (texte, voix, fichier mp3 — un wav en flux n'a pas de durée dans son en-tête). */
         fun body(text: String, voice: String = VOICE): String =
             """{"model":"tts-1","input":${CosyTts.json(text)},"voice":${CosyTts.json(voice.ifBlank { "default" })},"response_format":"mp3"}"""
     }
 }
 
-/** Speaks with [primary]; an empty clip or a failure falls back to [fallback] so a stopped server does not drop the line. */
+/** Essaie d'abord une voix, et bascule sur l'autre si le son est vide ou si ça échoue, pour qu'un serveur arrêté ne coupe pas la réplique. */
 class FallbackTts(
     private val primary: ClipTts,
     private val fallback: ClipTts,
