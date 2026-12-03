@@ -1,11 +1,7 @@
+/** Réglages du détecteur de parole, exprimés en millisecondes, adaptés au micro du robot. */
 package com.geeui.voice.audio
 
-/**
- * Desk defaults for the RUX mic (close, a bit of fan noise).
- * 20 ms frames. Raise [threshold] if the room triggers alone.
- * Raise [hangoverMs] if words get cut. Lower it if the reply waits too long.
- * [preRollMs] of audio before the detected start is sent too, so the first syllable stays.
- */
+/** Réglages par défaut pour le micro du robot (un peu de souffle). Si la pièce déclenche toute seule, on augmente le seuil. Si les mots sont coupés, on allonge le silence de fin. Si la réponse tarde, on le raccourcit. Les instants juste avant le début détecté sont aussi envoyés, pour garder la première syllabe. */
 data class VadConfig(
     val threshold: Int = 800,
     val startMs: Int = 80,
@@ -15,6 +11,7 @@ data class VadConfig(
     val preRollMs: Int = 400,
     val frameMs: Int = 20,
 ) {
+    /** Construit le détecteur de parole à partir de ces durées (converties en nombre de morceaux de 20 ms). */
     fun toVad(): EnergyVad = EnergyVad(
         threshold = threshold,
         startFrames = frames(startMs),
@@ -24,9 +21,11 @@ data class VadConfig(
         preRollFrames = (preRollMs / frameMs).coerceAtLeast(0),
     )
 
+    /** Convertit une durée en nombre de morceaux audio, au moins 1. */
     private fun frames(ms: Int): Int = (ms / frameMs).coerceAtLeast(1)
 
     companion object {
+        /** Lit les réglages depuis les options (vad_threshold, vad_start_ms, etc.), ou garde les valeurs par défaut. */
         fun from(values: Map<String, String?>): VadConfig {
             val base = VadConfig()
             return base.copy(

@@ -1,15 +1,18 @@
+/** Lecture et écriture de fichiers son WAV, pour la transcription et les tests. */
 package com.geeui.voice.audio
 
-/** 16-bit mono PCM to a WAV blob Lemonade STT accepts as a file. */
+/** Transforme un son brut (mono, 16 bits) en fichier WAV que le serveur de transcription accepte. */
 fun pcm16ToWav(pcm: ShortArray, sampleRate: Int): ByteArray {
     val dataBytes = pcm.size * 2
     val out = ByteArray(44 + dataBytes)
+    /** Écrit un nombre sur 4 octets, petit-boutiste (ordre des WAV). */
     fun le32(at: Int, v: Int) {
         out[at] = (v and 0xff).toByte()
         out[at + 1] = (v shr 8 and 0xff).toByte()
         out[at + 2] = (v shr 16 and 0xff).toByte()
         out[at + 3] = (v shr 24 and 0xff).toByte()
     }
+    /** Écrit ou lit un nombre sur 2 octets, petit-boutiste (ordre des WAV). */
     fun le16(at: Int, v: Int) {
         out[at] = (v and 0xff).toByte()
         out[at + 1] = (v shr 8 and 0xff).toByte()
@@ -35,12 +38,10 @@ fun pcm16ToWav(pcm: ShortArray, sampleRate: Int): ByteArray {
     return out
 }
 
+/** Un morceau de son déjà décodé : fréquence d'échantillonnage et échantillons. */
 data class PcmClip(val sampleRate: Int, val samples: ShortArray)
 
-/**
- * Reads a PCM WAV (8/16-bit integer, 1 or 2 channels). Other formats fail with an error.
- * The result is always mono; stereo is averaged.
- */
+/** Lit un fichier WAV classique (8 ou 16 bits, mono ou stéréo). Le résultat est toujours en mono (la stéréo est moyennée). Tout autre format provoque une erreur. */
 fun readWav(wav: ByteArray): PcmClip {
     if (wav.size < 44 || wav[0] != 'R'.code.toByte() || wav[8] != 'W'.code.toByte()) {
         error("pas un fichier WAV")
@@ -95,6 +96,7 @@ fun PcmClip.resample(targetRate: Int): ShortArray {
 
 fun PcmClip.toMono16k(): ShortArray = resample(16_000)
 
+/** Passe le son en mono 16 bits, en moyennant les canaux si besoin. */
 private fun toMono16(data: ByteArray, channels: Int, bits: Int): ShortArray {
     val frame = channels * (bits / 8)
     if (frame <= 0) return ShortArray(0)
@@ -118,11 +120,13 @@ private fun toMono16(data: ByteArray, channels: Int, bits: Int): ShortArray {
     return out
 }
 
+/** Écrit ou lit un nombre sur 2 octets, petit-boutiste (ordre des WAV). */
 private fun le16(b: ByteArray, at: Int): Int {
     if (at + 1 >= b.size) return 0
     return (b[at].toInt() and 0xff) or ((b[at + 1].toInt() and 0xff) shl 8)
 }
 
+/** Écrit un nombre sur 4 octets, petit-boutiste (ordre des WAV). */
 private fun le32(b: ByteArray, at: Int): Int {
     if (at + 3 >= b.size) return 0
     return (b[at].toInt() and 0xff) or

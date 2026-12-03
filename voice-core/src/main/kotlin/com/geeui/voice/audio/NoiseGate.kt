@@ -1,27 +1,22 @@
+/** Filtre le bruit de fond devant le mot de réveil, pour ne pas écouter en permanence. */
 package com.geeui.voice.audio
 
-/**
- * Energy gate in front of the always-on wake recognizer (100 ms frames).
- * A fixed gate of 50 RMS let almost every frame through on the robot: the
- * VOICE_COMMUNICATION source boosts room noise, so Vosk ran all the time.
- * In "auto" mode the gate follows the noise floor: it drops fast when the room
- * gets quieter and rises slowly, and a frame passes when it is [factor] times
- * louder than the floor. A steady louder noise (a fan) is learned in 1 to 2 min. [minGate] keeps the old floor and [maxGate] caps it, so
- * a loud fan does not make the wake word unreachable.
- */
+/** Barrière d'énergie devant l'écoute du mot de réveil. Un seuil fixe trop bas laissait presque tout passer (le micro du robot gonfle le bruit de la pièce). En mode automatique, le seuil suit le bruit ambiant : il baisse vite si ça s'apaise, monte lentement, et un son ne passe que s'il est nettement plus fort. Un ventilateur est appris en 1 à 2 minutes, sans rendre le mot de réveil inaudible. */
 class NoiseGate(
     private val fixed: Int? = null,
     private val minGate: Int = 50,
     private val maxGate: Int = 300,
     private val factor: Double = 2.0,
 ) {
+    /** Niveau de bruit de fond actuellement estimé. */
     var floor: Double = minGate.toDouble()
         private set
 
+    /** Seuil à dépasser pour qu'un son soit envoyé au reconnaisseur. En mode fixe, c'est la valeur réglée ; en mode auto, c'est un multiple du bruit de fond, limité entre un minimum et un maximum. */
     val gate: Int
         get() = fixed ?: (floor * factor).toInt().coerceIn(minGate, maxGate)
 
-    /** Returns true when the frame should be fed to the recognizer. */
+    /** Dit si ce morceau d'audio doit être écouté pour le mot de réveil. En mode auto, met aussi à jour le bruit de fond (très peu pendant la parole, pour que « Hey Dobby » lui-même ne relève pas le seuil). */
     fun pass(rms: Double): Boolean {
         val open = rms >= gate
         if (fixed == null) {
@@ -39,7 +34,7 @@ class NoiseGate(
     }
 
     companion object {
-        /** "auto" (default), or a fixed RMS such as "50". */
+        /** Lit le réglage : « auto » (défaut) ou un nombre fixe, par exemple « 50 ». */
         fun parse(raw: String?): NoiseGate {
             val v = raw?.trim()?.lowercase().orEmpty()
             val n = v.toIntOrNull()
