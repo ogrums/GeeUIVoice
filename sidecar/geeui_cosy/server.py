@@ -1,7 +1,6 @@
-"""One process for mood, route, and CosyVoice3 speech.
+"""Un seul processus pour l'humeur, le choix de la voix, et la synthèse CosyVoice.
 
-Kokoro stays on Lemonade. This server only synthesises when /route says cosyvoice.
-Without the CosyVoice runtime, /health stays up and /v1/audio/speech returns 503.
+Kokoro reste sur Lemonade. Ce serveur ne synthétise que lorsque le choix de voix dit CosyVoice. Sans le moteur CosyVoice, l'état de santé reste disponible et la demande de parole renvoie une erreur 503.
 """
 
 import os
@@ -22,6 +21,7 @@ mood = {"emotion": "neutral", "intensity": 0.0, "at": time.time()}
 
 
 class SpeechIn(BaseModel):
+    """Texte à lire, reçu dans une demande de parole."""
     input: str
     voice: str = "neutral"
     model: str = MODEL_NAME
@@ -29,18 +29,21 @@ class SpeechIn(BaseModel):
 
 
 class RouteIn(BaseModel):
+    """Informations pour choisir le moteur de voix (texte, émotion, fraîcheur du sidecar)."""
     text: str = ""
     emotion: str = ""
     lang: str = "fr"
 
 
 class AffectIn(BaseModel):
+    """Une émotion observée, pour mettre à jour l'humeur."""
     label: str = ""
     emotion: str = ""
     confidence: float = 0.7
 
 
 def _decay(now):
+    """Fait diminuer l'humeur avec le temps."""
     elapsed = max(0.0, now - mood["at"])
     if elapsed and mood["intensity"]:
         mood["intensity"] *= 0.5 ** (elapsed / 45.0)
@@ -89,6 +92,7 @@ def _install_soundfile_loader():
 
 
 def load_runtime():
+    """Charge le moteur CosyVoice s'il est installé, ou le laisse indisponible."""
     global _runtime
     if _runtime is not None:
         return _runtime
@@ -108,6 +112,7 @@ def load_runtime():
 
 
 def synthesize(text: str, emotion: str) -> bytes:
+    """Produit le fichier son d'un texte, dans le ton demandé."""
     from geeui_cosy.wav import wav_bytes
 
     model = load_runtime()
@@ -124,6 +129,7 @@ def synthesize(text: str, emotion: str) -> bytes:
 
 @app.get("/health")
 def health():
+    """Dit si le serveur tourne, et si le moteur de voix est prêt."""
     runtime = False
     try:
         _add_cosyvoice_path()
@@ -143,17 +149,20 @@ def health():
 
 @app.get("/config")
 def config():
+    """Renvoie la configuration actuelle."""
     return {"model": MODEL_NAME, "model_dir": str(MODEL_DIR), "weights": ready(MODEL_DIR)}
 
 
 @app.get("/mood")
 def get_mood():
+    """Renvoie l'humeur actuelle du robot."""
     _decay(time.time())
     return {"emotion": mood["emotion"], "intensity": round(mood["intensity"], 3)}
 
 
 @app.post("/affect/text")
 def affect_text(body: AffectIn):
+    """Met à jour l'humeur à partir d'une émotion observée."""
     label = parse_label(body.label or body.emotion)
     now = time.time()
     _decay(now)
@@ -167,12 +176,14 @@ def affect_text(body: AffectIn):
 
 @app.post("/route")
 def post_route(body: RouteIn):
+    """Indique quel moteur de voix utiliser pour cette réplique."""
     chosen = route(body.text, body.emotion or mood["emotion"], cosy_enabled=ready(MODEL_DIR))
     return chosen
 
 
 @app.post("/v1/audio/speech")
 def speech(body: SpeechIn):
+    """Lit un texte et renvoie le fichier son, ou une erreur si le moteur n'est pas prêt."""
     text = body.input.strip()
     if not text:
         raise HTTPException(status_code=400, detail="empty input")
