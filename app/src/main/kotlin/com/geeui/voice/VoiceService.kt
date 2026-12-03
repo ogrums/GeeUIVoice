@@ -1,3 +1,4 @@
+/** Service Android qui fait tourner la boucle vocale en arrière-plan, même sans écran ouvert. */
 package com.geeui.voice
 
 import android.app.Notification
@@ -9,21 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import com.geeui.voice.audio.VadConfig
 
-/**
- * adb shell am start -n com.geeui.voice/.VoiceActivity \
- *   -e host http://192.168.1.10:13305/api/v1 \
- *   -e model Whisper-Small \
- *   -e chat <id-du-llm> \
- *   -e tts kokoro \
- *   -e voice ff_siwis \
- *   -e sidecar http://nimbus:13306 \
- *   -e cosy_model Fun-CosyVoice3-0.5B-2512 \
- *   -e phonon http://nimbus:8880 \
- *   -e phonon_voice Hélène
- * Phonon (Gradium, Docker ptts-openai-server) replaces Kokoro when phonon is set; empty means off.
- * Kokoro stays on Lemonade. A short non-neutral line uses the sidecar when /health answered.
- * Une nouvelle commande START réapplique les extras présents. Un extra absent ne les efface pas.
- */
+/** Service de l'application : il démarre et arrête la boucle vocale, lit les options de lancement (serveurs, visages, mot de réveil…) et reste joignable pour les tests. */
 class VoiceService : Service() {
     private var loop: VoiceLoop? = null
     private val outDir: java.io.File? get() = getExternalFilesDir("voicetest")
@@ -38,9 +25,9 @@ class VoiceService : Service() {
     private var phonon = ""
     private var phononVoice = com.geeui.voice.engine.PhononTts.VOICE
     private val vad = mutableMapOf<String, String?>()
-    /** Extra "vision" = "0" : jamais de photo, même sur « qu'est-ce que tu vois ? ». */
+    /** Si faux, le robot ne prendra jamais de photo. */
     private var vision = true
-    /** Extra "initiative" = "0" coupe la lecture de /v1/robot/pending. */
+    /** Si vrai, le robot interroge le sidecar pour d'éventuelles phrases à dire de lui-même. */
     private var initiative = true
     /** "auto" (default), "wake", or "continuous". */
     private var listenMode = "auto"
@@ -52,17 +39,20 @@ class VoiceService : Service() {
     private var idleFaces = ""
     private var idleInterval = ""
     private var dobbyGate = "auto"
-    /** Extra "hermes" = "off" : pas de « confie à Hermes », pas de lumière de résultat. */
+    /** Si vrai, on peut confier une tâche à Hermes. */
     private var hermes = true
     private var hermesToken = ""
 
+    /** Non utilisé : ce service ne se lie pas à un autre écran par ce moyen. */
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Prépare le service au premier lancement. */
     override fun onCreate() {
         super.onCreate()
         instance = this
     }
 
+    /** Lit les options, arrête une boucle précédente si besoin, et en démarre une nouvelle. */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(1, note())
         if (intent?.action == ACTION_STOP) {
@@ -130,6 +120,7 @@ class VoiceService : Service() {
         return START_STICKY
     }
 
+    /** Arrête la boucle et le micro. */
     private fun stopMic() {
         loop?.stop()
         loop = null
@@ -140,6 +131,7 @@ class VoiceService : Service() {
         VoiceHud.line = "micro coupé"
     }
 
+    /** Arrête tout proprement quand le service est détruit. */
     override fun onDestroy() {
         if (instance === this) instance = null
         loop?.stop()
@@ -148,6 +140,7 @@ class VoiceService : Service() {
         super.onDestroy()
     }
 
+    /** Ajoute une ligne de diagnostic visible à l'écran. */
     private fun note(): Notification {
         val mgr = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -170,6 +163,7 @@ class VoiceService : Service() {
 
         @Volatile private var instance: VoiceService? = null
 
+        /** Donne la boucle en cours, ou rien si le service n'est pas démarré. Sert aux tests. */
         fun loopOrNull(): VoiceLoop? = instance?.loop
     }
 }

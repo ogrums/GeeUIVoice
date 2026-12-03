@@ -1,3 +1,4 @@
+/** Déclenche un tour de test à partir d'un fichier son, par une commande de test. */
 package com.geeui.voice
 
 import android.content.BroadcastReceiver
@@ -8,18 +9,9 @@ import com.geeui.voice.session.WavTestAccess
 import com.geeui.voice.session.WavTestResult
 import java.io.File
 
-/**
- * adb hook for a one-shot WAV turn. Off unless this broadcast is sent explicitly.
- *
- * adb shell am broadcast -a com.geeui.voice.TEST_WAV \
- *   -n com.geeui.voice/.TestWavReceiver \
- *   --es path /sdcard/Android/data/com.geeui.voice/files/voicetest/in.wav
- *
- * The path must be under an allowlisted folder and end in .wav. The voice
- * service must already be running (the hook does not start the microphone loop).
- * Result: files/voicetest/result.json, status.txt, and a copy of the TTS clip.
- */
+/** Point d'entrée de test : on lui envoie un fichier .wav autorisé, il lance un tour complet (transcription, discussion, parole) sans passer par le micro. Le service doit déjà tourner. Le résultat est écrit dans des fichiers faciles à récupérer. */
 class TestWavReceiver : BroadcastReceiver() {
+    /** Vérifie le chemin, s'assure que la boucle tourne, puis lance le tour de test. */
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != WavTestAccess.ACTION) return
         val path = intent.getStringExtra("path")?.trim().orEmpty()
@@ -38,6 +30,7 @@ class TestWavReceiver : BroadcastReceiver() {
         loop.enqueueWavTest(path, outDir)
     }
 
+    /** Écrit un compte rendu d'échec (chemin refusé, service arrêté…) dans les fichiers de résultat. */
     private fun writeFail(outDir: File, path: String, error: String) {
         Log.w("GeeUIVoiceTest", error)
         val resultFile = File(outDir, "result.json")

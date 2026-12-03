@@ -1,3 +1,4 @@
+/** Cœur de l'application : la boucle vocale (micro, réveil, discussion, visages, lumières) et le lecteur de la voix. */
 package com.geeui.voice
 
 import android.media.AudioAttributes
@@ -40,11 +41,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Mic → VAD → Lemonade STT → skill or streaming chat → Lemonade TTS → speaker.
- * One thread. Lex must not hold AudioRecord at the same time.
- * 16 kHz mono, 20 ms frames.
- */
+/** Boucle principale du robot : elle écoute, transcrit, discute, parle, change de visage et surveille la lumière de l'antenne. On la démarre et on l'arrête avec le service. */
 class VoiceLoop(
     private val bus: com.geeui.voice.bus.RobotBus,
     baseUrl: String,
@@ -161,7 +158,7 @@ class VoiceLoop(
         },
         onMood = { label -> restFace(label) },
     )
-    /** Robot mood from the sidecar: change the rest face, and show it now if the robot is resting. */
+    /** Met à jour le visage de repos d'après l'humeur envoyée par le sidecar. */
     private fun restFace(label: String) {
         val rest = com.geeui.voice.bus.RestFace
         val face = rest.forMood(label)
@@ -172,7 +169,7 @@ class VoiceLoop(
         if (resting && !inDialogue) bus.showFace(face)
     }
 
-    /** The deployed sidecar has no /v1/robot/pending yet: after a 404, ask again in 10 min, not every 15 s. */
+    /** Demande au sidecar s'il y a une phrase à dire de soi-même, et en profite pour lire l'humeur. */
     @Volatile private var pendingMissingUntil = 0L
 
     private fun fetchPending(now: Long = System.currentTimeMillis()): String? {
@@ -193,12 +190,7 @@ class VoiceLoop(
     @Volatile private var hermesSeen = ""
     private val hermesLight = com.geeui.voice.bus.HermesLight()
 
-    /**
-     * Idle check of the Hermes task list: the antenna glows purple for a few minutes when a
-     * new result waits (not forever), and goes off if the sidecar can no longer be reached.
-     * Re-lit at each check during that window because the end of every turn
-     * (standAtAttention) turns the light off.
-     */
+    /** Au repos, interroge Hermes : allume l'antenne en violet quelques minutes si un nouveau résultat arrive, et l'éteint si plus rien n'attend ou si le sidecar est injoignable. */
     private fun pollHermes() {
         val desk = hermesDesk ?: return
         val idle = running.get() && VoiceHud.mode == "idle" && !VoiceHud.playing &&
@@ -230,7 +222,7 @@ class VoiceLoop(
         }
     }
 
-    /** One call to the sidecar /hermes routes. Code 0 = no answer. Error bodies are read too (503, 404). */
+    /** Fait un appel au sidecar pour Hermes (créer une tâche, lire un résultat, demander l'état). */
     private fun hermesCall(method: String, path: String, json: String?, readMs: Int): com.geeui.voice.session.HermesHttp =
         try {
             val conn = URL(sidecar.trimEnd('/') + path).openConnection() as HttpURLConnection
@@ -287,7 +279,7 @@ class VoiceLoop(
     @Volatile private var hearPeak = 0
     @Volatile private var hearSpeech = false
 
-    /** Every 5 min: share of 100 ms frames fed to Vosk, the noise floor and the gate. */
+    /** Note de temps en temps, dans le journal, quelle part du son a vraiment été donnée au reconnaisseur « Hey Dobby ». */
     private fun dobbyStats(rms: Double, fed: Boolean, now: Long = System.currentTimeMillis()) {
         statFrames++
         if (fed) statFed++
@@ -306,6 +298,7 @@ class VoiceLoop(
         turns.execute { onLexSpeech(command, data) }
     }
 
+    /** Démarre la boucle : journal, visages, réveil, micro, surveillance de l'antenne, et mise au premier plan de RuxFace si ce mode est choisi. */
     fun start() {
         if (!running.compareAndSet(false, true)) return
         if (turns.isShutdown) turns = newTurns()
@@ -479,6 +472,7 @@ class VoiceLoop(
         applyMic()
     }
 
+    /** Arrête tout proprement : micro, reconnaisseur, lumière de l'antenne, et détachement du service du robot. */
     fun stop() {
         running.set(false)
         wantMic.set(false)
@@ -512,6 +506,7 @@ class VoiceLoop(
         screenOn.release()
     }
 
+    /** Programme le prochain contrôle régulier (rendre le micro au repos, rotation des visages, garder l'écran devant). Au repos, on le fait moins souvent. */
     private fun scheduleLoopTick(delayMs: Long) {
         if (!running.get() || ticker.isShutdown) return
         ticker.schedule({
@@ -537,6 +532,7 @@ class VoiceLoop(
         }, delayMs, TimeUnit.MILLISECONDS)
     }
 
+    /** S'abonne au réveil « Hi RUX » du service d'origine, si ce mot de réveil est autorisé. */
     private fun hookLexWake() {
         val aidl = bus as? AidlBus ?: run {
             policy.onCallbackAvailable(false)
@@ -562,6 +558,7 @@ class VoiceLoop(
         }
     }
 
+    /** Termine l'abonnement au réveil une fois le service du robot joignable. */
     private fun finishHook(aidl: AidlBus) {
         if (policy.resolved && policy.callbackAvailable) return
         val ok = aidl.registerSpeechCallback(speechCb)
@@ -576,6 +573,7 @@ class VoiceLoop(
         applyMic()
     }
 
+    /** Traite un événement du service d'origine : un vrai « Hi RUX » ouvre l'écoute, le reste est ignoré. */
     private fun onLexSpeech(command: String, data: String) {
         if (command.equals("wakeup_status", ignoreCase = true)) wakeAt = System.currentTimeMillis()
         Log.i(TEST_TAG, "LtpSpeech $command $data")
@@ -596,6 +594,7 @@ class VoiceLoop(
         applyMic()
     }
 
+    /** Ouvre ou ferme le micro de conversation, selon que l'on doit l'avoir ou le rendre. */
     private fun applyMic() {
         val hold = policy.shouldHoldMic()
         if (hold == wantMic.get()) {
@@ -625,6 +624,7 @@ class VoiceLoop(
         refreshDobby()
     }
 
+    /** Passe l'écran dans un mode (écoute, attente, repos) et demande le visage correspondant. */
     private fun setHudMode(mode: String) {
         val leavingIdle = VoiceHud.mode == "idle" && mode != "idle"
         VoiceHud.mode = mode
@@ -651,6 +651,7 @@ class VoiceLoop(
         }
     }
 
+    /** Au repos, éteint l'antenne si elle est allumée depuis trop longtemps, quelle que soit l'origine de la lumière. */
     private fun lightWatchdog() {
         try {
             if (!running.get() || VoiceHud.playing || VoiceHud.mode != "idle") return
@@ -667,7 +668,7 @@ class VoiceLoop(
 
     private val faceDirector = com.geeui.voice.bus.FaceDirector()
 
-    /** Same face as VoiceActivity would play (listen, backend, mouth, emotion, rest), sent to RuxFace. */
+    /** En mode RuxFace, envoie régulièrement le visage qui correspond à l'étape en cours (seulement s'il a changé, plus un rappel de temps en temps). */
     private fun ruxFaceTick() {
         try {
             if (!running.get() || !RuxFaceLink.active(appContext)) return
@@ -684,12 +685,7 @@ class VoiceLoop(
 
     private var lastFrontAt = 0L
 
-    /**
-     * During one of our turns, put VoiceActivity back on top if something
-     * covered it (Lex opens com.geeui.lex/.MainActivity on « Hi RUX », the task
-     * service can open the desktop). Otherwise the listen / backend / speech
-     * faces play on a hidden TextureView. At most every 1.5 s.
-     */
+    /** Pendant un tour, ramène l'écran du visage devant s'il a été recouvert (une autre application, le bureau…). Au plus toutes les 1,5 s. */
     private fun keepHudInFront(now: Long = System.currentTimeMillis()) {
         if (!running.get() || VoiceHud.visible) return
         val inTurn = VoiceHud.mode in setOf("hear", "think", "talk") || VoiceHud.playing
@@ -700,10 +696,7 @@ class VoiceLoop(
         screenOn.bringToFront()
     }
 
-    /**
-     * Optional rest-face rotation (off by default). At least 60 s between
-     * switches, only when truly idle, the mood is calm, and the screen is on.
-     */
+    /** Si la rotation des visages calmes est activée, en change un de temps en temps, seulement vraiment au repos. */
     private fun maybeRotateIdle(now: Long = System.currentTimeMillis()) {
         if (idleFaceList.isEmpty()) return
         if (!running.get()) return
@@ -725,6 +718,7 @@ class VoiceLoop(
         EventLog.add("face idle $next")
     }
 
+    /** Texte court affiché au repos (veille, ou une indication de diagnostic). */
     private fun restLabel(): String {
         val bits = buildList {
             if (policy.hiruxEnabled) add("Hi RUX")
@@ -733,12 +727,14 @@ class VoiceLoop(
         return if (bits.isEmpty()) "repos" else "repos (${bits.joinToString(" / ")})"
     }
 
+    /** Met en route ou arrête l'écoute locale de « Hey Dobby » selon le réglage actuel. */
     private fun refreshDobby() {
         val listen = running.get() && policy.dobbyEnabled && !wantMic.get() && dobby != null
         wantDobby.set(listen)
         synchronized(dobbyLock) { dobbyLock.notifyAll() }
     }
 
+    /** Prépare le modèle et le fil d'écoute de « Hey Dobby », en arrière-plan la première fois. */
     private fun prepareDobby() {
         if (!policy.dobbyEnabled) return
         dobbyInitThread = Thread({
@@ -901,6 +897,7 @@ class VoiceLoop(
         }, "geeui-dobby").also { it.start() }
     }
 
+    /** Réagit à un « Hey Dobby » accepté : prend le micro et passe en écoute. */
     private fun onDobbyWake(verdict: DobbyPhrase.Verdict) {
         val decision = policy.acceptLocalWake()
         if (!decision.accepted) {
@@ -916,6 +913,7 @@ class VoiceLoop(
         applyMic()
     }
 
+    /** Rend le micro au service d'origine si nous le lui avions demandé. */
     private fun resumeLexIfPaused() {
         if (!lexPaused) return
         policy.onLexResumed()
@@ -923,17 +921,13 @@ class VoiceLoop(
         lexPaused = false
     }
 
+    /** Vérifie que le sidecar répond, pour savoir si la voix expressive et d'autres services sont disponibles. */
     private fun pingSidecar(base: String) {
         val code = httpGetCode(base.trimEnd('/') + "/health", 800, 800).first
         if (code in 200..299) sidecarOk.set(System.currentTimeMillis())
     }
 
-    /**
-     * Feeds a WAV file instead of the microphone (STT → chat → TTS). The mic is
-     * ignored while this runs. Writes result.json, status.txt and a copy of the
-     * last TTS clip into [outDir]. Safe to call from a broadcast; work runs on the
-     * turn thread.
-     */
+    /** Lance une sonde du micro et écrit le résultat dans le dossier demandé. */
     fun enqueueMicProbe(outDir: File) {
         outDir.mkdirs()
         File(outDir, "status.txt").writeText("running\n")
@@ -949,6 +943,7 @@ class VoiceLoop(
         }
     }
 
+    /** Affiche un visage de test, demandé par la commande de test. */
     fun debugShowFace(faceId: String) {
         val id = com.geeui.voice.bus.DialogueFaces.parseId(faceId, "")
         if (id.isEmpty()) {
@@ -959,6 +954,7 @@ class VoiceLoop(
         EventLog.add("face test $id hud=${VoiceHud.visible}")
     }
 
+    /** Lance un tour de test à partir d'un fichier son, et écrit le compte rendu quand il est terminé. */
     fun enqueueWavTest(path: String, outDir: File) {
         outDir.mkdirs()
         val running = File(outDir, "status.txt")
@@ -986,6 +982,7 @@ class VoiceLoop(
         }
     }
 
+    /** Exécute le tour de test (transcription, discussion, parole). Pendant l'attente, le visage d'attente est montré, comme dans un vrai tour. */
     fun runWavTest(path: String, outDir: File): WavTestResult {
         if (!com.geeui.voice.session.WavTestAccess.allowedPath(path)) {
             return WavTestResult.fail(path, "chemin refusé")
@@ -1024,10 +1021,7 @@ class VoiceLoop(
     }
 
 
-    /** Android 11 : files in Android/data written by the app are mode 600, so
-     *  `adb pull` / `adb shell cat` fail. Make them world-readable and also
-     *  copy them to /data/local/tmp/geeui/ (writable by the app after the
-     *  voicetest script has mkdir'd it) so the PC campaign can collect them. */
+    /** Rend un fichier de résultat lisible depuis l'ordinateur (sur Android 11, les fichiers de l'application sont sinon privés) et en copie une version dans un dossier temporaire. */
     private fun publishForAdb(file: File) {
         try {
             file.setReadable(true, false)
@@ -1046,6 +1040,7 @@ class VoiceLoop(
         }
     }
 
+    /** Copie le dernier son dit par le robot dans le dossier de test, pour l'écouter ensuite. */
     private fun copyLastTts(outDir: File): String {
         val src = listOf("tts.mp3", "tts.wav", "tts.ogg", "tts.flac")
             .map { File(cacheDir, it) }
@@ -1057,6 +1052,7 @@ class VoiceLoop(
         return dest.absolutePath
     }
 
+    /** Écrit un résumé du dernier tour (entendu, réponse) dans un petit fichier. */
     private fun writeLastTurn() {
         val dir = appContext.getExternalFilesDir("voicetest") ?: return
         try {
@@ -1083,6 +1079,7 @@ class VoiceLoop(
         }
     }
 
+    /** Met un texte entre guillemets pour un fichier de résultat. */
     private fun jsonStr(value: String): String = buildString {
         append('"')
         for (c in value) when (c) {
@@ -1107,20 +1104,18 @@ class VoiceLoop(
     }
 }
 
+/** Crée le fil qui exécute les tours (transcription, discussion) sans bloquer le micro. */
 private fun newTurns(): ExecutorService =
     Executors.newSingleThreadExecutor { r -> Thread(r, "geeui-turns") }
 
+/** Crée le fil des contrôles réguliers (micro, visages, lumière). */
 private fun newTicker(): ScheduledExecutorService =
     Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "geeui-ticker") }
 
-/** GET returning the body, or null on any error. Short timeouts: this runs while idle. */
+/** Fait une requête simple et renvoie le texte, ou rien en cas d'erreur. */
 internal fun httpGet(url: String): String? = httpGetCode(url).second
 
-/**
- * GET returning (HTTP code, body or null). The body or error stream is always read and
- * closed, and the connection disconnected: an unread 404 body left the socket open, so
- * every 15 s poll of a missing endpoint piled up one CLOSE_WAIT socket to the sidecar.
- */
+/** Comme httpGet, mais renvoie aussi le code de réponse. */
 internal fun httpGetCode(url: String, connectMs: Int = 2_000, readMs: Int = 5_000): Pair<Int, String?> {
     var conn: HttpURLConnection? = null
     return try {
@@ -1144,6 +1139,7 @@ internal fun httpGetCode(url: String, connectMs: Int = 2_000, readMs: Int = 5_00
     }
 }
 
+/** Envoie un petit message JSON (par exemple pour confirmer une initiative). */
 internal fun httpPostJson(url: String, body: String) {
     try {
         val conn = URL(url).openConnection() as HttpURLConnection
@@ -1163,10 +1159,11 @@ internal fun httpPostJson(url: String, body: String) {
     }
 }
 
+/** Demande un son à la voix expressive. */
 internal fun postCosy(base: String, model: String, text: String, emotion: String): ByteArray =
     postSpeech(base, CosyTts.body(text, emotion, model))
 
-/** POST {base}/v1/audio/speech. Empty on a blank base or an HTTP error, so the caller falls back. */
+/** Envoie un texte à un serveur de voix et récupère le fichier son. Un serveur vide ou une erreur renvoie un son vide, pour basculer ailleurs. */
 internal fun postSpeech(base: String, body: String): ByteArray {
     if (base.isBlank()) return ByteArray(0)
     var conn: HttpURLConnection? = null
@@ -1195,6 +1192,7 @@ internal fun postSpeech(base: String, body: String): ByteArray {
     }
 }
 
+/** Mesure le volume d'un morceau de micro, pour l'affichage. */
 private fun levelOf(frame: ShortArray): Float {
     var acc = 0.0
     for (s in frame) acc += s * s.toDouble()
@@ -1204,7 +1202,7 @@ private fun levelOf(frame: ShortArray): Float {
 
 private data class Wav(val rate: Int, val channels: Int, val pcm: ByteArray, val raw: ByteArray)
 
-/** Plays each clip on AudioTrack if it is PCM WAV, else MediaPlayer. */
+/** Lit vraiment la voix sur le robot : récupère le son, le joue, et en mode RuxFace envoie le volume à la bouche au fil de la lecture. */
 class PlayingTts(
     private val remote: com.geeui.voice.engine.ClipTts,
     private val cacheDir: File,
@@ -1251,6 +1249,7 @@ class PlayingTts(
         playWithPlayer(file)
     }
 
+    /** Arrête tout proprement : micro, reconnaisseur, lumière de l'antenne, et détachement du service du robot. */
     override fun stop() {
         cancelled.set(true)
         remote.stop()
@@ -1260,6 +1259,7 @@ class PlayingTts(
         }
     }
 
+    /** Arrête et libère le lecteur habituel. */
     private fun releasePlayer() {
         val mp = player
         player = null
@@ -1277,14 +1277,14 @@ class PlayingTts(
         }
     }
 
-    /** This ROM rejects empty AudioAttributes and then mutes the stream. Map the music stream explicitly. */
+    /** Réglages audio pour que le son sorte bien sur le haut-parleur du robot. */
     @Suppress("DEPRECATION")
     private fun speechAttrs(): AudioAttributes =
         AudioAttributes.Builder()
             .setLegacyStreamType(AudioManager.STREAM_MUSIC)
             .build()
 
-    /** Do not take audio focus: that muted the rest of the robot when playback failed. */
+    /** S'assure que le volume n'est pas à zéro avant de parler. */
     private fun ensureVolume() {
         val am = audio.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
@@ -1293,6 +1293,7 @@ class PlayingTts(
         }
     }
 
+    /** Arrête et libère le lecteur de son brut. */
     private fun releaseTrack() {
         val t = track
         track = null
@@ -1308,7 +1309,7 @@ class PlayingTts(
         }
     }
 
-    /** Same path as LTPAudioService / LetianpaiPlayer: a file, then MediaPlayer. AudioTrack left the rk817 amp off. */
+    /** Écrit le son reçu dans un fichier temporaire, pour le lecteur. */
     private fun clipFile(bytes: ByteArray): File {
         if (encoded(bytes)) {
             val ext = if (bytes[0] == 'O'.code.toByte()) "ogg" else "mp3"
@@ -1325,6 +1326,7 @@ class PlayingTts(
         return file
     }
 
+    /** Transforme un son brut en fichier WAV jouable. */
     private fun pcmToWav(pcm: ByteArray, rate: Int, channels: Int): ByteArray {
         val header = ByteArray(44)
         val dataSize = pcm.size
@@ -1356,6 +1358,7 @@ class PlayingTts(
         return header + pcm
     }
 
+    /** Joue un fichier avec le lecteur habituel, et envoie le volume à RuxFace si une enveloppe est disponible. */
     private fun playWithPlayer(file: File) {
         val done = java.util.concurrent.CountDownLatch(1)
         val mp = MediaPlayer()
@@ -1415,11 +1418,7 @@ class PlayingTts(
 
     private var boost: android.media.audiofx.LoudnessEnhancer? = null
 
-    /**
-     * Emotion accent: pitch (and speed when the server did not apply it) through
-     * PlaybackParams, softer through setVolume, louder through LoudnessEnhancer
-     * (MediaPlayer volume cannot go above 1). Any failure keeps the plain voice.
-     */
+    /** Applique l'accent de voix (vitesse, hauteur, volume) sur le lecteur du robot, si le serveur ne l'a pas déjà fait. */
     private fun shape(mp: MediaPlayer) {
         val p = prosody()
         if (p.isNeutral) return
@@ -1447,6 +1446,7 @@ class PlayingTts(
         }
     }
 
+    /** Annule un ajustement de volume temporaire. */
     private fun releaseBoost() {
         val b = boost
         boost = null
@@ -1456,6 +1456,7 @@ class PlayingTts(
         }
     }
 
+    /** Dit si le fichier reçu ressemble à un wav, un mp3, ou autre chose (utile en diagnostic). */
     private fun kindOf(bytes: ByteArray): String {
         if (bytes.size >= 4 && bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte()) return "wav"
         if (bytes.size >= 4 && bytes[0] == 'O'.code.toByte() && bytes[1] == 'g'.code.toByte()) return "ogg"
@@ -1464,14 +1465,17 @@ class PlayingTts(
         return "inconnu"
     }
 
+    /** Joue un son brut, échantillon par échantillon. */
     private fun playPcm(wav: Wav) {
         playWithPlayer(clipFile(wav.raw))
     }
 
+    /** Joue un fichier son (wav ou autre). */
     private fun playFile(bytes: ByteArray) {
         playWithPlayer(clipFile(bytes))
     }
 
+    /** Lit l'en-tête d'un fichier WAV, ou rien s'il n'est pas dans un format jouable tel quel. */
     private fun parseWav(wav: ByteArray): Wav? {
         if (wav.size < 44 || wav[0] != 'R'.code.toByte()) return null
         var rate = 0
@@ -1509,6 +1513,7 @@ class PlayingTts(
         return Wav(rate, channels, samples, wav)
     }
 
+    /** Vrai si le fichier n'est pas du son brut (mp3, etc.). */
     private fun encoded(bytes: ByteArray): Boolean {
         if (bytes.size < 4) return false
         val b0 = bytes[0].toInt() and 0xff
@@ -1518,6 +1523,7 @@ class PlayingTts(
         return head.startsWith("ID3") || head.startsWith("OggS") || head.startsWith("fLaC")
     }
 
+    /** Convertit un son en nombres décimaux vers le format habituel 16 bits. */
     private fun floatToS16(src: ByteArray): ByteArray {
         val n = src.size / 4
         val out = ByteArray(n * 2)
@@ -1530,6 +1536,7 @@ class PlayingTts(
         return out
     }
 
+    /** Convertit un son 32 bits vers 16 bits. */
     private fun int32ToS16(src: ByteArray): ByteArray {
         val n = src.size / 4
         val out = ByteArray(n * 2)
@@ -1540,11 +1547,13 @@ class PlayingTts(
         return out
     }
 
+    /** Lit un petit nombre dans un fichier, dans l'ordre des WAV. */
     private fun leShort(b: ByteArray, at: Int): Int {
         if (at + 1 >= b.size) return 0
         return (b[at].toInt() and 0xff) or ((b[at + 1].toInt() and 0xff) shl 8)
     }
 
+    /** Lit un nombre plus grand dans un fichier, dans l'ordre des WAV. */
     private fun leInt(b: ByteArray, at: Int): Int {
         if (at + 3 >= b.size) return 0
         return (b[at].toInt() and 0xff) or
@@ -1554,5 +1563,5 @@ class PlayingTts(
     }
 }
 
-/** Level lookahead: the speaker plays slightly after MediaPlayer.currentPosition. */
+/** Petite avance (50 ms) quand on envoie le volume à la bouche, pour qu'elle s'ouvre un peu avant le son. */
 private const val LEVEL_LEAD_MS = 50

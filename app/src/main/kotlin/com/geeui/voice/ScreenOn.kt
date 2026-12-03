@@ -1,3 +1,4 @@
+/** Allume l'écran et ramène au premier plan l'écran du visage (RuxFace ou l'écran de l'application). */
 package com.geeui.voice
 
 import android.content.Context
@@ -5,16 +6,12 @@ import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
 
-/**
- * Turn the screen on from a service on API 30: [PowerManager.ACQUIRE_CAUSES_WAKEUP]
- * still works here (TURN_SCREEN_ON is API 33+). The activity also sets
- * turnScreenOn / showWhenLocked. [AidlBus.exitDarkScreen] is called separately
- * so a Letianpai dark-sleep layer can drop if the command is accepted.
- */
+/** Allume l'écran s'il était éteint, et ramène devant l'écran utile. En mode RuxFace, c'est RuxFace que l'on met devant ; sinon, l'écran de GeeUIVoice. L'extinction de l'écran sombre du robot est demandée à part. */
 class ScreenOn(private val context: Context) {
     private var lock: PowerManager.WakeLock? = null
 
     @Suppress("DEPRECATION")
+    /** Réveille l'écran un court instant si besoin. */
     fun turnOn() {
         try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -32,7 +29,7 @@ class ScreenOn(private val context: Context) {
         bringToFront()
     }
 
-    /** Put our face back on top (Lex opens its own full-screen activity on « Hi RUX »). */
+    /** Met devant l'écran du visage, et allume l'écran s'il était éteint. */
     fun bringToFront() {
         if (RuxFaceLink.active(context)) {
             RuxFaceLink.front(context)
@@ -47,7 +44,7 @@ class ScreenOn(private val context: Context) {
         }
     }
 
-    /** False when the screen is off (night sleep or timeout): do not rotate rest faces. */
+    /** Vrai si l'écran est allumé et utilisable. */
     fun isInteractive(): Boolean = try {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         pm.isInteractive
@@ -55,6 +52,7 @@ class ScreenOn(private val context: Context) {
         false
     }
 
+    /** Relâche la demande de garder l'écran allumé. */
     fun release() {
         try {
             lock?.let { if (it.isHeld) it.release() }

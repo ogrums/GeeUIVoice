@@ -1,3 +1,4 @@
+/** Envoie les ordres (visage, mouvement, lumière, parole) au service interne du robot. */
 package com.geeui.voice
 
 import android.content.ComponentName
@@ -13,13 +14,14 @@ import com.geeui.voice.bus.RobotBus
 import com.geeui.voice.bus.faceCommand
 import java.util.concurrent.Executors
 
-/** Forwards skills to the robot process. Motion opens the servo rail first. */
+/** Relais vers le service du robot. Un mouvement allume d'abord l'alimentation des moteurs. À la connexion, la lumière de l'antenne est éteinte si une session précédente l'avait laissée allumée. */
 class AidlBus(context: Context) : RobotBus, ServiceConnection {
     private val appContext: Context = context.applicationContext
     private var remote: IBinder? = null
     private var motorOn = false
+    /** Vrai une fois que l'on a éteint l'antenne au premier branchement, pour ne pas le refaire à chaque reconnexion. */
     private var startedDark = false
-    /** Invoked on the binder thread when Letianpai is bound (and again if rebound). */
+    /** Action appelée dès que le service du robot est joignable (et à chaque reconnexion). */
     var onConnected: (() -> Unit)? = null
     private var speechCallback: IBinder? = null
     private val faceGate = Executors.newSingleThreadExecutor { r ->
@@ -34,6 +36,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         appContext.bindService(intent, this, Context.BIND_AUTO_CREATE)
     }
 
+    /** Le service du robot vient d'être trouvé : on s'y accroche, on réenregistre l'écoute de parole, et on éteint l'antenne au premier branchement. */
     override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
         remote = service
         Log.i(TAG, "letianpai bound")
@@ -46,15 +49,17 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         onConnected?.invoke()
     }
 
+    /** Le service du robot n'est plus joignable : on oublie la connexion. */
     override fun onServiceDisconnected(name: ComponentName?) {
         remote = null
         motorOn = false
         Log.i(TAG, "letianpai unbound")
     }
 
+    /** Vrai si le service du robot est actuellement joignable. */
     fun connected(): Boolean = remote != null
 
-    /** Unbinds Letianpai and stops the face thread. Safe to call more than once. */
+    /** Se détache du service et arrête le fil des visages. On peut l'appeler plusieurs fois sans risque. */
     fun close() {
         onConnected = null
         try {
@@ -109,7 +114,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         )
     }
 
-    /** Function 3 is the leg rail. Function 5 is the cliff rail. The face service turns both on. */
+    /** Allume l'alimentation des moteurs (jambes et anti-chute), une seule fois. */
     private fun openMotor() {
         if (motorOn) return
         call("setMcuCommand", "powerControl", """{"function":3,"status":1}""")
@@ -117,6 +122,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         motorOn = true
     }
 
+    /** Enregistre le visage demandé. En mode RuxFace, on n'envoie pas de vidéo à GeeUIFace (RuxFace le dessine déjà). Sinon, la demande est mise en file pour le service du robot. */
     override fun showFace(faceId: String) {
         VoiceHud.recordFace(faceId)
         // RuxFace backend: the face on screen is computed from VoiceHud and sent to RuxFace by VoiceLoop;
@@ -125,10 +131,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         faceGate.execute { sendFace(faceId) }
     }
 
-    /**
-     * Skip a repeated id (wake sends hear twice: accepted + onListen) and leave
-     * a short gap so the RK3566 OMX decoder can switch clips without a SIGSEGV.
-     */
+    /** Envoie vraiment le changement de visage, en évitant de répéter le même trop tôt et en laissant un court délai au décodeur vidéo du robot. */
     private fun sendFace(faceId: String) {
         val now = SystemClock.elapsedRealtime()
         if (faceId == lastFaceSent && now - lastFaceAt < FACE_SKIP_MS) {
@@ -147,46 +150,32 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         lastFaceAt = SystemClock.elapsedRealtime()
     }
 
+    /** Envoie une commande d'application au service du robot. */
     fun appCmd(command: String, data: String) {
         call("setAppCmd", command, data)
     }
 
+    /** Demande ou signale un état du robot. */
     fun robotStatusCmd(command: String, data: String) {
         call("setRobotStatusCmd", command, data)
     }
 
-    /** Drop the Letianpai dark-sleep layer if the firmware accepts the command. */
+    /** Demande au robot de sortir de l'écran éteint ou très sombre. */
     fun exitDarkScreen() {
         robotStatusCmd("controlDisplayMode", "exitDarkScreen")
     }
 
-    /**
-     * Best-effort pause of the stock wake-word path, then resume it at rest
-     * so "Hi RUX" still works.
-     *
-     * The official firmware command (GeeUITaskService, open-source Lex
-     * `LTPAudioService`) is [setRobotStatusCmd] with command and data both
-     * `stop_audio_service` / `start_audio_service`. On DUI / 思必驰 builds
-     * that reaches `RhjAudioManager.disableWakeup()`. On this robot the
-     * "Hi RUX" engine is iFlytek VTN; `WakeManager.stopVtnWake()` is only
-     * called from `BotService.onDestroy()`, so the 32 kHz uid-1000
-     * `VOICE_RECOGNITION` session stays open. We still send the official
-     * command (harmless, correct on DUI). Conversation capture uses
-     * `VOICE_COMMUNICATION`, which Android 11 does not silence while that
-     * session is up. Do not force-stop Lex.
-     */
+    /** Demande au service d'origine de lâcher le micro, pour que nous puissions écouter. */
     fun pauseLexAudio() {
         robotStatusCmd("stop_audio_service", "stop_audio_service")
     }
 
+    /** Rend le micro au service d'origine, pour qu'il puisse à nouveau entendre « Hi RUX ». */
     fun resumeLexAudio() {
         robotStatusCmd("start_audio_service", "start_audio_service")
     }
 
-    /**
-     * Register a manual [SpeechCallbackBinder] (transaction 28). Returns false
-     * if Letianpai is not bound or the transact is rejected.
-     */
+    /** S'abonne aux événements de parole du service d'origine (réveil, etc.). */
     fun registerSpeechCallback(callback: IBinder): Boolean {
         speechCallback = callback
         val binder = remote ?: return false
@@ -212,6 +201,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         }
     }
 
+    /** Se désabonne de ces événements. */
     fun unregisterSpeechCallback() {
         val callback = speechCallback ?: return
         speechCallback = null
@@ -232,6 +222,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         }
     }
 
+    /** Envoie une commande nommée au service du robot. Une commande inconnue ou un service coupé est noté, sans faire planter l'application. */
     private fun call(method: String, command: String, data: String) {
         val binder = remote ?: return
         val out = Parcel.obtain()

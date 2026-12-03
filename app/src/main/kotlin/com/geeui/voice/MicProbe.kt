@@ -1,3 +1,4 @@
+/** Mesure le micro du robot (volume, silence, source) pour diagnostiquer un micro trop bas ou coupé. */
 package com.geeui.voice
 
 import android.content.Context
@@ -12,14 +13,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.sqrt
 
-/**
- * adb hook: compare pause commands and AudioRecord sources, measure 3 s RMS
- * and the Android 11 `isClientSilenced` flag.
- *
- * adb shell am broadcast -a com.geeui.voice.TEST_MIC -n com.geeui.voice/.TestMicReceiver
- *
- * Writes mic-test.json and status.txt, also mirrored under /data/local/tmp/geeui/.
- */
+/** Sonde du micro : enregistre un court instant, note le volume et si le signal est coupé, et écrit un compte rendu lisible depuis l'ordinateur. */
 object MicProbe {
     const val ACTION = "com.geeui.voice.TEST_MIC"
     const val TAG = "GeeUIVoiceTest"
@@ -35,6 +29,7 @@ object MicProbe {
         "CAMCORDER" to MediaRecorder.AudioSource.CAMCORDER,
     )
 
+    /** Exécute la sonde et écrit le résultat dans le dossier demandé. */
     fun run(context: Context, bus: AidlBus?, outDir: File): File {
         outDir.mkdirs()
         val status = File(outDir, "status.txt")
@@ -85,11 +80,13 @@ object MicProbe {
         return file
     }
 
+    /** Note dans le journal l'état technique de la session micro. */
     fun logClientState(tag: String, am: AudioManager, sessionId: Int) {
         val row = clientState(am, sessionId)
         Log.i(TAG, "$tag $row")
     }
 
+    /** Met le micro en pause le temps de la mesure, si demandé. */
     private fun applyPause(bus: AidlBus?, mode: String) {
         when (mode) {
             "app" -> bus?.appCmd("stop_audio_service", "com.geeui.lex")
@@ -98,6 +95,7 @@ object MicProbe {
         Log.i(TAG, "mic probe pause=$mode")
     }
 
+    /** Remet le micro en marche après la pause. */
     private fun applyResume(bus: AidlBus?, mode: String) {
         when (mode) {
             "app" -> bus?.appCmd("start_audio_service", "com.geeui.lex")
@@ -106,6 +104,7 @@ object MicProbe {
         Log.i(TAG, "mic probe resume=$mode")
     }
 
+    /** Enregistre un court passage et calcule le volume, le pic, et si le signal est resté coupé. */
     private fun recordOne(context: Context, pause: String, sourceName: String, source: Int): JSONObject {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val obj = JSONObject()
@@ -191,6 +190,7 @@ object MicProbe {
         return obj
     }
 
+    /** Résumé technique des clients audio, pour le compte rendu. */
     private fun clientsJson(am: AudioManager): JSONArray {
         val arr = JSONArray()
         for (c in am.activeRecordingConfigurations) {
@@ -199,6 +199,7 @@ object MicProbe {
         return arr
     }
 
+    /** Lit l'état d'une session audio (ouverte, coupée, volume…). */
     private fun clientState(am: AudioManager, sessionId: Int): JSONObject {
         for (c in am.activeRecordingConfigurations) {
             if (c.clientAudioSessionId == sessionId) return clientState(c)
@@ -206,6 +207,7 @@ object MicProbe {
         return JSONObject().put("session", sessionId).put("present", false)
     }
 
+    /** Lit l'état d'une session audio (ouverte, coupée, volume…). */
     private fun clientState(c: AudioRecordingConfiguration): JSONObject {
         val obj = JSONObject()
         obj.put("session", c.clientAudioSessionId)
@@ -224,6 +226,7 @@ object MicProbe {
         return obj
     }
 
+    /** Rend le fichier lisible depuis l'ordinateur (y compris une copie dans un dossier temporaire). */
     fun publish(file: File) {
         try {
             file.setReadable(true, false)

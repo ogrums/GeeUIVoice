@@ -1,3 +1,4 @@
+/** Petit journal des événements importants (réveil, visage, erreurs), écrit dans un fichier de l'application. */
 package com.geeui.voice
 
 import android.content.Context
@@ -7,11 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Small on-disk journal of wakes, faces and screen focus. logcat "chatty"
- * drops most of our lines on this ROM, so this is what we read after a test:
- * `adb shell run-as com.geeui.voice cat files/events.log`
- */
+/** Journal partagé : une ligne par événement important, avec l'heure, pour relire ce qui s'est passé sur le robot. */
 object EventLog {
     private const val TAG = "GeeUIVoiceTest"
     private const val MAX_BYTES = 256 * 1024L
@@ -21,10 +18,12 @@ object EventLog {
         timeZone = java.util.TimeZone.getTimeZone("UTC")
     }
 
+    /** Prépare le fichier de journal dans le dossier de l'application. À appeler au démarrage. */
     fun init(context: Context) {
         if (file == null) file = File(context.filesDir, "events.log")
     }
 
+    /** Ajoute une ligne datée au journal et l'affiche aussi dans les traces techniques. */
     fun add(message: String) {
         Log.i(TAG, message)
         val f = file ?: return

@@ -1,3 +1,4 @@
+/** Petit dessin à l'écran : ondes d'écoute au centre, pulsation pendant l'attente, bouche pendant la parole. */
 package com.geeui.voice
 
 import android.content.Context
@@ -7,11 +8,7 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
 
-/**
- * 24 bars. Idle is a comet that leaves the screen before turning back.
- * While the robot speaks, four bars grow each side of the center, then shrink.
- * Hearing lights from the center. Thinking pulses.
- */
+/** Dessin superposé : des ondes partent du centre à l'écoute, l'attente pulse, et la parole fait varier un rayon selon le volume. */
 class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     constructor(context: Context) : this(context, null)
 
@@ -33,13 +30,14 @@ class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs)
     private var talkRadius = 0
     private var talkDir = 1
 
-    /** Four bars each side of the center, mirrored, then back. */
+    /** Règle l'ouverture dessinée pendant la parole, d'après le volume. */
     private fun talkLevel(i: Int, center: Float): Int {
         val step = (kotlin.math.abs(i - center) - 0.5f).toInt().coerceAtLeast(0)
         if (step > talkRadius) return 0
         return (5 - step).coerceIn(1, 5)
     }
 
+    /** Fait doucement évoluer le dessin de la parole d'une image à l'autre. */
     private fun advanceTalk() {
         tick++
         if (tick % 5 != 0) return
@@ -47,11 +45,13 @@ class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs)
         if (talkRadius >= 4) talkDir = -1
         else if (talkRadius <= 0) talkDir = 1
     }
+    /** Calcule une clarté un peu variable, pour que le dessin ne soit pas tout à fait statique. */
     private fun brightness(i: Int): Int {
         val behind = if (dir > 0) head - i else i - head
         return if (behind in 0..4) 5 - behind else 0
     }
 
+    /** Fait avancer l'animation d'une image. */
     private fun advance(n: Int, step: Int) {
         tick++
         if (tick % step != 0) return
@@ -65,6 +65,7 @@ class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs)
         }
     }
 
+    /** Dessine l'image actuelle. */
     override fun onDraw(canvas: Canvas) {
         val n = 24
         val gap = 6f
