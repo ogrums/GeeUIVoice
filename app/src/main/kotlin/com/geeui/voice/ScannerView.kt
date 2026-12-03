@@ -1,4 +1,4 @@
-/** Petit dessin à l'écran : ondes d'écoute au centre, pulsation pendant l'attente, bouche pendant la parole. */
+/** A small drawing on the screen: listening waves in the centre, a pulse while waiting, a mouth while speaking. */
 package com.geeui.voice
 
 import android.content.Context
@@ -8,7 +8,7 @@ import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
 
-/** Dessin superposé : des ondes partent du centre à l'écoute, l'attente pulse, et la parole fait varier un rayon selon le volume. */
+/** Overlay drawing: waves start from the centre while listening, waiting pulses, and speech varies a radius with the volume. */
 class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     constructor(context: Context) : this(context, null)
 
@@ -30,14 +30,14 @@ class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs)
     private var talkRadius = 0
     private var talkDir = 1
 
-    /** Règle l'ouverture dessinée pendant la parole, d'après le volume. */
+    /** Sets how open the drawing is while speaking, from the volume. */
     private fun talkLevel(i: Int, center: Float): Int {
         val step = (kotlin.math.abs(i - center) - 0.5f).toInt().coerceAtLeast(0)
         if (step > talkRadius) return 0
         return (5 - step).coerceIn(1, 5)
     }
 
-    /** Fait doucement évoluer le dessin de la parole d'une image à l'autre. */
+    /** Gently changes the speech drawing from one frame to the next. */
     private fun advanceTalk() {
         tick++
         if (tick % 5 != 0) return
@@ -45,13 +45,13 @@ class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs)
         if (talkRadius >= 4) talkDir = -1
         else if (talkRadius <= 0) talkDir = 1
     }
-    /** Calcule une clarté un peu variable, pour que le dessin ne soit pas tout à fait statique. */
+    /** Computes a slightly varying brightness, so the drawing is not completely static. */
     private fun brightness(i: Int): Int {
         val behind = if (dir > 0) head - i else i - head
         return if (behind in 0..4) 5 - behind else 0
     }
 
-    /** Fait avancer l'animation d'une image. */
+    /** Advances the animation by one frame. */
     private fun advance(n: Int, step: Int) {
         tick++
         if (tick % step != 0) return
@@ -65,7 +65,7 @@ class ScannerView(context: Context, attrs: AttributeSet?) : View(context, attrs)
         }
     }
 
-    /** Dessine l'image actuelle. */
+    /** Draws the current frame. */
     override fun onDraw(canvas: Canvas) {
         val n = 24
         val gap = 6f

@@ -1,14 +1,14 @@
-/** Exécute une commande reconnue : marcher, changer le volume, prendre une photo, etc. */
+/** Runs a recognized command: walk, change the volume, take a photo, and so on. */
 package com.geeui.voice.skill
 
 import com.geeui.voice.bus.RobotBus
 
-/** Met en œuvre une commande déjà reconnue. Si ce n'est pas une commande connue, le texte est laissé à la discussion. « Avancer » utilise le pas validé sur le robot ; « reculer » reste un voisin du catalogue, non confirmé sur cet appareil. */
+/** Carries out a command that is already recognized. If it is not a known command, the text is left to the chat. “Avancer” uses the step validated on the robot; “reculer” is still a neighbour in the catalogue, not confirmed on this device. */
 class SkillRouter(
     private val bus: RobotBus,
     private val charging: () -> Boolean = { false },
 ) {
-    /** Exécute la commande. En charge, le robot refuse de marcher et le dit. Renvoie vrai si la commande a été traitée, faux sinon. */
+    /** Runs the command. While charging, the robot refuses to walk and says so. Returns true if the command was handled, false otherwise. */
     fun handle(hit: SkillHit): Boolean {
         when (hit.id) {
             "actin" -> {

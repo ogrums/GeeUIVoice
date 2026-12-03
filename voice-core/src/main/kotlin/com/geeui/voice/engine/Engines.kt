@@ -1,88 +1,88 @@
-/** Contrats des pièces interchangeables : mot de réveil, transcription, voix et discussion. Aucune n'appelle un service cloud du fabricant. */
+/** Contracts for interchangeable parts: wake word, transcription, voice, and chat. None of them calls a manufacturer cloud service. */
 package com.geeui.voice.engine
 
-/** Écoute du mot de réveil. On peut le remplacer par une autre réalisation, ou par une version vide pour les tests. */
+/** Listens for the wake word. It can be replaced by another implementation, or by an empty one for tests. */
 interface WakeWord {
-    /** Commence à écouter. Appelle onWake lorsque le mot de réveil est entendu. */
+    /** Starts listening. Calls onWake when the wake word is heard. */
     fun start(onWake: () -> Unit)
-    /** Arrête l'écoute ou la lecture en cours. */
+    /** Stops the current listening or playback. */
     fun stop()
 }
 
-/** Transforme un enregistrement en texte. */
+/** Turns a recording into text. */
 interface SpeechToText {
-    /** Transcrit un son. Quand il vient de la boucle vocale, c'est déjà un petit fichier WAV. */
+    /** Transcribes a sound. When it comes from the voice loop, it is already a small WAV file. */
     fun transcribe(pcm16le: ByteArray, sampleRate: Int): String
 }
 
-/** Lit un texte à voix haute. */
+/** Speaks a text aloud. */
 interface TextToSpeech {
-    /** Dit ce texte dans cette langue. */
+    /** Says this text in this language. */
     fun speak(text: String, language: String)
-    /** Arrête l'écoute ou la lecture en cours. */
+    /** Stops the current listening or playback. */
     fun stop()
 
-    /** Action à lancer au moment où le son commence vraiment à sortir, pas seulement quand le fichier est reçu. */
+    /** Action to run when the sound really starts coming out, not only when the file is received. */
     fun whenAudible(action: (() -> Unit)?) {}
 }
 
-/** Une voix qui garde aussi le dernier fichier audio, pour que le lecteur Android puisse le jouer. */
+/** A voice that also keeps the last audio file, so the Android player can play it. */
 interface ClipTts : TextToSpeech {
-    /** Dernier son produit, encore disponible pour être joué. */
+    /** Last sound produced, still available to be played. */
     val lastAudio: ByteArray
 
-    /** Vrai si le serveur a déjà appliqué la vitesse d'émotion : le lecteur sur le robot ne doit pas la remettre. */
+    /** True if the server already applied the emotion speed: the player on the robot must not apply it again. */
     val speedApplied: Boolean get() = false
 }
 
-/** Produit une réponse écrite à une phrase de l'utilisateur. */
+/** Produces a written reply to a user sentence. */
 interface Chat {
-    /** Renvoie la réponse à cette phrase. */
+    /** Returns the reply to this sentence. */
     fun reply(userText: String): String
 
-    /** Joint une photo à la prochaine question seulement (vision à la demande). Ignoré si la discussion ne gère pas les images. */
+    /** Attaches a photo to the next question only (vision on request). Ignored if the chat does not handle images. */
     fun attachImage(jpeg: ByteArray) {}
 }
 
-/** Discussion qui envoie la réponse au fur et à mesure, pour commencer à parler avant la fin du texte. */
+/** Chat that sends the reply as it arrives, so speaking can start before the text is finished. */
 interface StreamingChat : Chat {
-    /** Demande une réponse et appelle onDelta à chaque morceau de texte reçu. */
+    /** Asks for a reply and calls onDelta for each piece of text received. */
     fun stream(userText: String, onDelta: (String) -> Unit)
 }
 
-/** Mot de réveil factice, pour les tests : il n'écoute rien. */
+/** Fake wake word for tests: it listens to nothing. */
 class NoWake : WakeWord {
-    /** Commence à écouter. Appelle onWake lorsque le mot de réveil est entendu. */
+    /** Starts listening. Calls onWake when the wake word is heard. */
     override fun start(onWake: () -> Unit) = Unit
-    /** Arrête l'écoute ou la lecture en cours. */
+    /** Stops the current listening or playback. */
     override fun stop() = Unit
 }
 
-/** Transcription factice, pour les tests : elle renvoie toujours un texte vide. */
+/** Fake transcription for tests: it always returns empty text. */
 class NoStt : SpeechToText {
-    /** Transcrit un son. Quand il vient de la boucle vocale, c'est déjà un petit fichier WAV. */
+    /** Transcribes a sound. When it comes from the voice loop, it is already a small WAV file. */
     override fun transcribe(pcm16le: ByteArray, sampleRate: Int): String = ""
 }
 
-/** Voix factice, pour les tests : elle n'émet aucun son, elle mémorise les textes demandés. */
+/** Fake voice for tests: it makes no sound, it just remembers the texts that were requested. */
 class EchoTts : TextToSpeech {
-    /** Textes qui auraient dû être dits, pour vérifier les tests. */
+    /** Texts that should have been spoken, for test checks. */
     val spoken = mutableListOf<String>()
-    /** Dit ce texte dans cette langue. */
+    /** Says this text in this language. */
     override fun speak(text: String, language: String) {
         spoken += "$language:$text"
     }
-    /** Arrête l'écoute ou la lecture en cours. */
+    /** Stops the current listening or playback. */
     override fun stop() = Unit
 }
 
-/** Discussion factice : elle répète la phrase de l'utilisateur, sans vrai modèle. */
+/** Fake chat: it repeats the user’s sentence, with no real model. */
 class FixedChat : Chat {
-    /** Renvoie la réponse à cette phrase. */
+    /** Returns the reply to this sentence. */
     override fun reply(userText: String): String =
         "Je n'ai pas encore de modèle. Tu as dit : $userText"
 }
 
-/** Choisit la plus grande taille de photo qui ne dépasse pas la largeur maximale (sinon la plus petite) : assez net pour lire une page, assez léger à envoyer. */
+/** Picks the largest photo size that does not exceed the maximum width (otherwise the smallest): sharp enough to read a page, light enough to send. */
 fun pickJpegSize(sizes: List<Pair<Int, Int>>, maxWidth: Int): Pair<Int, Int>? =
     sizes.filter { it.first <= maxWidth }.maxByOrNull { it.first * it.second } ?: sizes.minByOrNull { it.first * it.second }

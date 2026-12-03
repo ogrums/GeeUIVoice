@@ -1,7 +1,7 @@
-/** Réglages du détecteur de parole, exprimés en millisecondes, adaptés au micro du robot. */
+/** Speech-detector settings, in milliseconds, tuned for the robot microphone. */
 package com.geeui.voice.audio
 
-/** Réglages par défaut pour le micro du robot (un peu de souffle). Si la pièce déclenche toute seule, on augmente le seuil. Si les mots sont coupés, on allonge le silence de fin. Si la réponse tarde, on le raccourcit. Les instants juste avant le début détecté sont aussi envoyés, pour garder la première syllabe. */
+/** Default settings for the robot microphone (a little hiss). If the room triggers on its own, raise the threshold. If words are cut off, lengthen the end silence. If the reply comes late, shorten it. The moments just before the detected start are sent too, to keep the first syllable. */
 data class VadConfig(
     val threshold: Int = 800,
     val startMs: Int = 80,
@@ -11,7 +11,7 @@ data class VadConfig(
     val preRollMs: Int = 400,
     val frameMs: Int = 20,
 ) {
-    /** Construit le détecteur de parole à partir de ces durées (converties en nombre de morceaux de 20 ms). */
+    /** Builds the speech detector from these durations (converted into a number of 20 ms chunks). */
     fun toVad(): EnergyVad = EnergyVad(
         threshold = threshold,
         startFrames = frames(startMs),
@@ -21,11 +21,11 @@ data class VadConfig(
         preRollFrames = (preRollMs / frameMs).coerceAtLeast(0),
     )
 
-    /** Convertit une durée en nombre de morceaux audio, au moins 1. */
+    /** Converts a duration into a number of audio chunks, at least 1. */
     private fun frames(ms: Int): Int = (ms / frameMs).coerceAtLeast(1)
 
     companion object {
-        /** Lit les réglages depuis les options (vad_threshold, vad_start_ms, etc.), ou garde les valeurs par défaut. */
+        /** Reads the settings from the options (vad_threshold, vad_start_ms, and so on), or keeps the defaults. */
         fun from(values: Map<String, String?>): VadConfig {
             val base = VadConfig()
             return base.copy(

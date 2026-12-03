@@ -1,4 +1,4 @@
-/** Service Android qui fait tourner la boucle vocale en arrière-plan, même sans écran ouvert. */
+/** Android service that runs the voice loop in the background, even with no screen open. */
 package com.geeui.voice
 
 import android.app.Notification
@@ -10,7 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import com.geeui.voice.audio.VadConfig
 
-/** Service de l'application : il démarre et arrête la boucle vocale, lit les options de lancement (serveurs, visages, mot de réveil…) et reste joignable pour les tests. */
+/** The app service: it starts and stops the voice loop, reads the launch options (servers, faces, wake word, and so on), and stays reachable for tests. */
 class VoiceService : Service() {
     private var loop: VoiceLoop? = null
     private val outDir: java.io.File? get() = getExternalFilesDir("voicetest")
@@ -25,9 +25,9 @@ class VoiceService : Service() {
     private var phonon = ""
     private var phononVoice = com.geeui.voice.engine.PhononTts.VOICE
     private val vad = mutableMapOf<String, String?>()
-    /** Si faux, le robot ne prendra jamais de photo. */
+    /** If false, the robot will never take a photo. */
     private var vision = true
-    /** Si vrai, le robot interroge le sidecar pour d'éventuelles phrases à dire de lui-même. */
+    /** If true, the robot asks the sidecar for any sentences it should say on its own. */
     private var initiative = true
     /** "auto" (default), "wake", or "continuous". */
     private var listenMode = "auto"
@@ -39,20 +39,20 @@ class VoiceService : Service() {
     private var idleFaces = ""
     private var idleInterval = ""
     private var dobbyGate = "auto"
-    /** Si vrai, on peut confier une tâche à Hermes. */
+    /** If true, a task can be handed to Hermes. */
     private var hermes = true
     private var hermesToken = ""
 
-    /** Non utilisé : ce service ne se lie pas à un autre écran par ce moyen. */
+    /** Unused: this service does not bind to another screen this way. */
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /** Prépare le service au premier lancement. */
+    /** Prepares the service on first start. */
     override fun onCreate() {
         super.onCreate()
         instance = this
     }
 
-    /** Lit les options, arrête une boucle précédente si besoin, et en démarre une nouvelle. */
+    /** Reads the options, stops a previous loop if needed, and starts a new one. */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(1, note())
         if (intent?.action == ACTION_STOP) {
@@ -120,7 +120,7 @@ class VoiceService : Service() {
         return START_STICKY
     }
 
-    /** Arrête la boucle et le micro. */
+    /** Stops the loop and the microphone. */
     private fun stopMic() {
         loop?.stop()
         loop = null
@@ -131,7 +131,7 @@ class VoiceService : Service() {
         VoiceHud.line = "micro coupé"
     }
 
-    /** Arrête tout proprement quand le service est détruit. */
+    /** Stops everything cleanly when the service is destroyed. */
     override fun onDestroy() {
         if (instance === this) instance = null
         loop?.stop()
@@ -140,7 +140,7 @@ class VoiceService : Service() {
         super.onDestroy()
     }
 
-    /** Ajoute une ligne de diagnostic visible à l'écran. */
+    /** Adds a diagnostic line visible on the screen. */
     private fun note(): Notification {
         val mgr = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -163,7 +163,7 @@ class VoiceService : Service() {
 
         @Volatile private var instance: VoiceService? = null
 
-        /** Donne la boucle en cours, ou rien si le service n'est pas démarré. Sert aux tests. */
+        /** Returns the current loop, or nothing if the service is not started. Used for tests. */
         fun loopOrNull(): VoiceLoop? = instance?.loop
     }
 }

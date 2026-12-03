@@ -1,18 +1,18 @@
-/** Lecture et écriture de fichiers son WAV, pour la transcription et les tests. */
+/** Reading and writing WAV sound files, for transcription and tests. */
 package com.geeui.voice.audio
 
-/** Transforme un son brut (mono, 16 bits) en fichier WAV que le serveur de transcription accepte. */
+/** Turns raw sound (mono, 16-bit) into a WAV file the transcription server accepts. */
 fun pcm16ToWav(pcm: ShortArray, sampleRate: Int): ByteArray {
     val dataBytes = pcm.size * 2
     val out = ByteArray(44 + dataBytes)
-    /** Écrit un nombre sur 4 octets, petit-boutiste (ordre des WAV). */
+    /** Writes a number on 4 bytes, little-endian (the WAV byte order). */
     fun le32(at: Int, v: Int) {
         out[at] = (v and 0xff).toByte()
         out[at + 1] = (v shr 8 and 0xff).toByte()
         out[at + 2] = (v shr 16 and 0xff).toByte()
         out[at + 3] = (v shr 24 and 0xff).toByte()
     }
-    /** Écrit ou lit un nombre sur 2 octets, petit-boutiste (ordre des WAV). */
+    /** Writes or reads a number on 2 bytes, little-endian (the WAV byte order). */
     fun le16(at: Int, v: Int) {
         out[at] = (v and 0xff).toByte()
         out[at + 1] = (v shr 8 and 0xff).toByte()
@@ -38,10 +38,10 @@ fun pcm16ToWav(pcm: ShortArray, sampleRate: Int): ByteArray {
     return out
 }
 
-/** Un morceau de son déjà décodé : fréquence d'échantillonnage et échantillons. */
+/** A piece of already decoded sound: sample rate and samples. */
 data class PcmClip(val sampleRate: Int, val samples: ShortArray)
 
-/** Lit un fichier WAV classique (8 ou 16 bits, mono ou stéréo). Le résultat est toujours en mono (la stéréo est moyennée). Tout autre format provoque une erreur. */
+/** Reads a classic WAV file (8 or 16 bit, mono or stereo). The result is always mono (stereo is averaged). Any other format raises an error. */
 fun readWav(wav: ByteArray): PcmClip {
     if (wav.size < 44 || wav[0] != 'R'.code.toByte() || wav[8] != 'W'.code.toByte()) {
         error("pas un fichier WAV")
@@ -96,7 +96,7 @@ fun PcmClip.resample(targetRate: Int): ShortArray {
 
 fun PcmClip.toMono16k(): ShortArray = resample(16_000)
 
-/** Passe le son en mono 16 bits, en moyennant les canaux si besoin. */
+/** Turns the sound into mono 16-bit, averaging the channels if needed. */
 private fun toMono16(data: ByteArray, channels: Int, bits: Int): ShortArray {
     val frame = channels * (bits / 8)
     if (frame <= 0) return ShortArray(0)
@@ -120,13 +120,13 @@ private fun toMono16(data: ByteArray, channels: Int, bits: Int): ShortArray {
     return out
 }
 
-/** Écrit ou lit un nombre sur 2 octets, petit-boutiste (ordre des WAV). */
+/** Writes or reads a number on 2 bytes, little-endian (the WAV byte order). */
 private fun le16(b: ByteArray, at: Int): Int {
     if (at + 1 >= b.size) return 0
     return (b[at].toInt() and 0xff) or ((b[at + 1].toInt() and 0xff) shl 8)
 }
 
-/** Écrit un nombre sur 4 octets, petit-boutiste (ordre des WAV). */
+/** Writes a number on 4 bytes, little-endian (the WAV byte order). */
 private fun le32(b: ByteArray, at: Int): Int {
     if (at + 3 >= b.size) return 0
     return (b[at].toInt() and 0xff) or

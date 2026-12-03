@@ -1,4 +1,4 @@
-"""Transforme un son produit par CosyVoice en fichier WAV, sans bibliothèque supplémentaire."""
+"""Turns a sound produced by CosyVoice into a WAV file, with no extra library."""
 
 import io
 import struct
@@ -6,7 +6,7 @@ import wave
 
 
 def _floats(samples):
-    """Met le son dans une liste de nombres simple, quel que soit le format fourni par le modèle."""
+    """Puts the sound into a simple list of numbers, whatever format the model provided."""
     if isinstance(samples, dict):
         samples = samples["tts_speech"]
     if hasattr(samples, "detach"):
@@ -24,7 +24,7 @@ def _floats(samples):
 
 
 def wav_bytes(samples, sample_rate: int) -> bytes:
-    """Écrit ces nombres dans un fichier WAV, à la fréquence indiquée."""
+    """Writes those numbers into a WAV file, at the given sample rate."""
     pcm = bytearray()
     for value in _floats(samples):
         clipped = max(-1.0, min(1.0, float(value)))

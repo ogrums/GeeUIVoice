@@ -1,4 +1,4 @@
-/** Écoute locale du mot de réveil « Hey Dobby » avec le reconnaisseur Vosk. */
+/** Local listening for the “Hey Dobby” wake word with the Vosk recognizer. */
 package com.geeui.voice
 
 import android.util.Log
@@ -8,7 +8,7 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
 
-/** Écoute en continu les morceaux de micro et décide si « Hey Dobby » vient d'être dit, d'après la grammaire fermée et le niveau de certitude. */
+/** Listens continuously to microphone chunks and decides whether “Hey Dobby” was just said, from the closed grammar and the confidence. */
 class VoskDobbyWake(modelDir: File) : AutoCloseable {
     private val model = Model(modelDir.absolutePath)
     private val recognizer = Recognizer(model, SAMPLE_RATE, DobbyPhrase.GRAMMAR)
@@ -18,7 +18,7 @@ class VoskDobbyWake(modelDir: File) : AutoCloseable {
         Log.i(TAG, "vosk dobby ready ${modelDir.absolutePath} (${VoskModelStore.ATTRIBUTION})")
     }
 
-    /** Ajoute un morceau de micro et, si une phrase se termine, dit si c'est un réveil accepté. */
+    /** Adds a microphone chunk and, if a sentence ends, says whether it is an accepted wake. */
     fun accept(pcm: ByteArray, length: Int): DobbyPhrase.Verdict? {
         if (length <= 0) return null
         val ended = recognizer.acceptWaveForm(pcm, length)
@@ -26,10 +26,10 @@ class VoskDobbyWake(modelDir: File) : AutoCloseable {
         return consider(recognizer.result)
     }
 
-    /** Termine la reconnaissance en cours (fin d'écoute) et examine le résultat. */
+    /** Finishes the current recognition (end of listening) and examines the result. */
     fun flush(): DobbyPhrase.Verdict? = consider(recognizer.finalResult)
 
-    /** Examine le texte reconnu et sa certitude, et renvoie un verdict. */
+    /** Examines the recognized text and its confidence, and returns a verdict. */
     private fun consider(json: String): DobbyPhrase.Verdict? {
         val parsed = parse(json) ?: return null
         val verdict = DobbyPhrase.consider(parsed.text, dobbyConf = parsed.dobbyConf)
@@ -44,7 +44,7 @@ class VoskDobbyWake(modelDir: File) : AutoCloseable {
         return verdict
     }
 
-    /** Libère le reconnaisseur. */
+    /** Releases the recognizer. */
     override fun close() {
         try {
             recognizer.close()
@@ -56,20 +56,20 @@ class VoskDobbyWake(modelDir: File) : AutoCloseable {
         }
     }
 
-    /** Texte reconnu, avec la certitude du mot « dobby » et la plus faible certitude des autres mots. */
+    /** Recognized text, with the confidence of the word “dobby” and the lowest confidence of the other words. */
     data class Parsed(val text: String, val dobbyConf: Float?)
 
     companion object {
         const val SAMPLE_RATE = 16_000f
         private const val TAG = "GeeUIVoiceTest"
 
-        /** Lit le résultat brut du reconnaisseur pour en extraire le texte et les certitudes. */
+        /** Reads the raw recognizer result to extract the text and the confidences. */
         fun parse(json: String): Parsed? {
             if (json.isBlank()) return null
             return try {
                 val obj = JSONObject(json)
                 val text = obj.optString("text", "")
-                /** Certitude du mot « dobby » dans ce résultat, si elle est connue. */
+                /** Confidence of the word “dobby” in this result, if it is known. */
                 var dobbyConf: Float? = null
                 val words = obj.optJSONArray("result")
                 if (words != null) {

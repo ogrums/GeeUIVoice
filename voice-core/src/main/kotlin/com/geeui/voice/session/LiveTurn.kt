@@ -1,4 +1,4 @@
-/** Boucle en temps réel : le micro arrive par petits morceaux, une phrase en sort, puis la réponse. */
+/** Live loop: the microphone arrives in small chunks, a sentence comes out, then the reply. */
 package com.geeui.voice.session
 
 import com.geeui.voice.audio.EnergyVad
@@ -8,34 +8,34 @@ import com.geeui.voice.engine.SpeechToText
 import com.geeui.voice.engine.TextToSpeech
 import com.geeui.voice.engine.isErrorText
 
-/** Boucle en temps réel. Les morceaux de micro arrivent, une phrase en sort. Pendant que le robot parle, et un court instant après, les morceaux sont ignorés pour qu'il ne transcrive pas sa propre réponse. */
+/** Live loop. Microphone chunks arrive, a sentence comes out. While the robot is speaking, and for a short moment after, the chunks are ignored so it does not transcribe its own reply. */
 class LiveTurn(
     private val vad: EnergyVad,
     private val stt: SpeechToText,
     private val tts: TextToSpeech,
     private val session: VoiceSession,
     private val sampleRate: Int = 16_000,
-    /** Appelé avec le texte transcrit, avant de chercher la réponse. */
+    /** Called with the transcribed text, before looking up the reply. */
     var onUserText: (String) -> Unit = {},
-    /** Appelé avec la réponse une fois qu'elle est prête. */
+    /** Called with the reply once it is ready. */
     var onAnswer: (String) -> Unit = {},
-    /** Appelé quand l'utilisateur commence à parler. */
+    /** Called when the user starts speaking. */
     var onListen: () -> Unit = {},
-    /** Appelé à la fin de la phrase, pendant la transcription et la discussion. */
+    /** Called at the end of the sentence, during transcription and chat. */
     var onThink: () -> Unit = {},
-    /** Appelé quand on revient au repos (rien d'utile à transcrire, par exemple). */
+    /** Called when we return to rest (nothing useful to transcribe, for example). */
     var onIdle: () -> Unit = {},
-    /** Faux pendant que le haut-parleur joue, et un court instant après, pour ignorer l'écho. */
+    /** False while the speaker is playing, and for a short moment after, to ignore the echo. */
     var allowBargeIn: () -> Boolean = { true },
 ) {
-    /** Vrai tant qu'une phrase est en cours d'écoute. */
+    /** True while a sentence is being listened to. */
     var listening: Boolean = false
         private set
 
-    /** Où exécuter la transcription et la discussion (en général un autre fil, pour ne pas bloquer le micro). */
+    /** Where to run transcription and chat (usually another thread, so the microphone is not blocked). */
     var worker: (() -> Unit) -> Unit = { it() }
 
-    /** Reçoit un morceau de micro. Détecte le début et la fin de phrase, coupe la parole du robot si on l'interrompt, puis lance la transcription et la réponse. */
+    /** Receives a microphone chunk. Detects the start and end of a sentence, cuts the robot’s speech if it is interrupted, then starts transcription and the reply. */
     fun onFrame(frame: ShortArray) {
         if (!allowBargeIn()) {
             vad.reset()

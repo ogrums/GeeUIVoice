@@ -1,7 +1,7 @@
-/** Décide, pour une réponse, quelle émotion pilote le visage et la voix. */
+/** For a reply, decides which emotion should drive the face and the voice. */
 package com.geeui.voiceemo
 
-/** Choisit l'émotion d'une réponse. Si la voix est assez sûre (seuil 0,70), elle l'emporte et on ignore la balise du texte. Une émotion non neutre est ensuite bloquée quelques secondes pour éviter que le visage change trop souvent. */
+/** Picks the emotion for a reply. If the voice is sure enough (threshold 0.70), it wins and the text tag is ignored. A non-neutral emotion is then held for a few seconds so the face does not change too often. */
 class EmotionFusion(
     private val clock: () -> Long = { System.currentTimeMillis() },
     val audioThreshold: Double = AUDIO_THRESHOLD,
@@ -9,7 +9,7 @@ class EmotionFusion(
 ) {
     private var lastReactionAt = 0L
 
-    /** Calcule l'émotion de ce tour à partir de la voix et, si besoin, de la balise du texte. Peut renvoyer neutre pendant le court délai d'attente après une réaction. */
+    /** Computes this turn’s emotion from the voice and, if needed, the text tag. May return neutral during the short wait after a reaction. */
     fun fuse(
         audioEmotion: Emotion,
         audioConfidence: Double,
@@ -34,18 +34,18 @@ class EmotionFusion(
         return result
     }
 
-    /** Résultat : l'émotion choisie et un score de certitude. */
+    /** Result: the chosen emotion and a confidence score. */
     data class Result(val emotion: Emotion, val score: Double)
 
     companion object {
-        /** Niveau de certitude de la voix au-delà duquel on ignore la balise écrite par le modèle. */
+        /** Voice confidence above which the written tag from the model is ignored. */
         const val AUDIO_THRESHOLD = 0.70
-        /** Score attribué à une balise de texte quand on s'en sert (voix absente ou trop incertaine). */
+        /** Score given to a text tag when we use it (no voice, or the voice is too uncertain). */
         const val TEXT_SCORE = 0.70
-        /** Durée pendant laquelle on ne change plus le visage après une émotion (4 secondes). */
+        /** How long the face is held after an emotion (4 seconds) before it can change again. */
         const val COOLDOWN_MS = 4_000L
 
-        /** Ancien nom de AUDIO_THRESHOLD, conservé pour le code qui l'utilise encore. */
+        /** Older name for AUDIO_THRESHOLD, kept for code that still uses it. */
         const val THRESHOLD = AUDIO_THRESHOLD
     }
 }

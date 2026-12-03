@@ -1,16 +1,16 @@
-/** Alternance facultative de visages calmes au repos (désactivée par défaut, car changer de vidéo peut figer l'écran). */
+/** Optional rotation of calm faces at rest (off by default, because changing video can freeze the screen). */
 package com.geeui.voice.bus
 
-/** Peut faire défiler des visages calmes au repos (h0135 à h0175). C'est éteint par défaut : sur ce robot, changer de vidéo trop souvent peut planter le décodeur et figer l'écran. On le réactive avec idle_faces=on, en laissant assez de temps entre deux changements. */
+/** Can cycle calm faces at rest (h0135 to h0175). It is off by default: on this robot, changing video too often can crash the decoder and freeze the screen. Turn it back on with idle_faces=on, leaving enough time between changes. */
 object IdleFaces {
-    /** Délai minimal sûr entre deux changements de visage au repos, en secondes (60). */
+    /** Safe minimum delay between two rest-face changes, in seconds (60). */
     const val MIN_SECONDS = 60
-    /** Délai maximal tiré au hasard entre deux visages, en secondes (120). */
+    /** Maximum random delay between two faces, in seconds (120). */
     const val MAX_SECONDS = 120
-    /** Délai moyen par défaut, en secondes (90). */
+    /** Default average delay, in seconds (90). */
     const val DEFAULT_SECONDS = 90
 
-    /** Visages de la plage h0135–h0175 qu'on n'utilise pas au repos (stupéfaction, grands yeux, réflexion). */
+    /** Faces in the h0135–h0175 range that we do not use at rest (amazement, wide eyes, thinking). */
     val EXCLUDED = mapOf(
         "h0142" to "Stupéfaction",
         "h0148" to "Stupéfaction 2",
@@ -23,13 +23,13 @@ object IdleFaces {
         "h0172" to "Yeux écarquillés 4",
     )
 
-    /** Liste intégrée des visages calmes : h0135 à h0175, moins ceux exclus. */
+    /** Built-in list of calm faces: h0135 to h0175, minus the excluded ones. */
     val DEFAULT = (135..175).map { "h${it.toString().padStart(4, '0')}" }.filter { it !in EXCLUDED }
 
-    /** Vrai si ce visage fait partie de la liste calme intégrée. */
+    /** True if this face is in the built-in calm list. */
     fun isIdle(face: String): Boolean = face in DEFAULT
 
-    /** Lit le réglage : vide, off ou h0059 = désactivé ; on/auto = liste intégrée ; sinon une liste de codes hNNNN (même s'ils étaient exclus). */
+    /** Reads the setting: empty, off, or h0059 = disabled; on/auto = built-in list; otherwise a list of hNNNN codes (even if they were excluded). */
     fun parseList(raw: String?): List<String> {
         val trimmed = raw?.trim().orEmpty()
         val key = trimmed.lowercase()
@@ -44,7 +44,7 @@ object IdleFaces {
         return ids
     }
 
-    /** Lit l'intervalle. Vide = défaut. Un nombre jusqu'à 180 est en secondes, au-delà en millisecondes. Toujours borné entre 60 et 180 secondes. */
+    /** Reads the interval. Empty = default. A number up to 180 is in seconds, above that in milliseconds. Always limited to between 60 and 180 seconds. */
     fun parseInterval(raw: String?): Long {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) return 0L
@@ -53,7 +53,7 @@ object IdleFaces {
         return ms.coerceIn(MIN_SECONDS * 1000L, 180_000L)
     }
 
-    /** Prochain délai d'attente avant de changer de visage, en millisecondes. */
+    /** Next wait before changing face, in milliseconds. */
     fun nextDelayMs(
         configured: Long,
         random: () -> Int = { java.util.Random().nextInt(MAX_SECONDS - MIN_SECONDS + 1) },
@@ -62,7 +62,7 @@ object IdleFaces {
         return (MIN_SECONDS + random()) * 1000L
     }
 
-    /** Choisit le prochain visage dans la liste, en évitant de répéter le visage actuel s'il y en a au moins deux. */
+    /** Picks the next face in the list, avoiding a repeat of the current face if there are at least two. */
     fun next(current: String, list: List<String>, random: (Int) -> Int = { java.util.Random().nextInt(it) }): String {
         if (list.isEmpty()) return IDLE_FACE
         if (list.size == 1) return list[0]

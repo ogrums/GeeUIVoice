@@ -1,15 +1,15 @@
-/** Petites commandes comprises directement (« avance », « plus fort ») sans passer par la discussion. */
+/** Short commands understood directly (“avance”, “plus fort”) without going through the chat. */
 package com.geeui.voice.skill
 
-/** Une commande reconnue : son identifiant (avancer, volume…) et ses paramètres éventuels. */
+/** A recognized command: its id (walk forward, volume, and so on) and any parameters. */
 data class SkillHit(
     val id: String,
     val slots: Map<String, String> = emptyMap(),
 )
 
-/** Liste de phrases françaises et anglaises qui déclenchent une commande tout de suite, sans attendre un service de compréhension en ligne. Les noms viennent aussi des intentions déjà vues sur le robot. */
+/** French and English phrases that trigger a command at once, without waiting for an online understanding service. The names also come from intents already seen on the robot. */
 object SkillLexicon {
-    /** Correspondance entre une phrase dite et la commande à exécuter (avancer, reculer, volume, photo, rentrer). */
+    /** Map from a spoken phrase to the command to run (walk forward, walk back, volume, photo, go home). */
     val phrases: Map<String, SkillHit> = mapOf(
         "avance" to SkillHit("actin", mapOf("number" to "98")),
         "walk forward" to SkillHit("actin", mapOf("number" to "98")),
@@ -28,7 +28,7 @@ object SkillLexicon {
         "go home" to SkillHit("goHome"),
     )
 
-    /** Si le texte est exactement une phrase connue, renvoie la commande correspondante, sinon rien. */
+    /** If the text is exactly a known phrase, returns the matching command; otherwise nothing. */
     fun match(text: String): SkillHit? {
         val key = text.trim().lowercase()
         return phrases[key]

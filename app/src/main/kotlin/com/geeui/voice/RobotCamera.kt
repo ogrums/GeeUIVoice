@@ -1,4 +1,4 @@
-/** Prend une photo unique avec la caméra du robot, pour la vision à la demande. */
+/** Takes a single photo with the robot camera, for vision on request. */
 package com.geeui.voice
 
 import android.Manifest
@@ -19,7 +19,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Prend une seule photo avec la caméra du robot (l'interface d'origine n'expose pas la caméra). Rien n'est conservé ensuite. Si la caméra est occupée ou refusée, on le signale clairement. */
+/** Takes a single photo with the robot camera (the original interface does not expose the camera). Nothing is kept afterwards. If the camera is busy or refused, that is reported clearly. */
 class RobotCamera(
     private val context: Context,
     private val maxWidth: Int = 1280,
@@ -29,7 +29,7 @@ class RobotCamera(
     @Volatile var lastError: String = ""
         private set
 
-    /** Prend une photo et la renvoie, ou rien en cas d'échec (la cause est alors dans lastError). */
+    /** Takes a photo and returns it, or nothing on failure (the cause is then in lastError). */
     fun snapshot(): ByteArray? {
         lastError = ""
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -126,7 +126,7 @@ class RobotCamera(
         return result.get()
     }
 
-    /** Choisit quelle caméra utiliser. */
+    /** Picks which camera to use. */
     private fun pickCamera(manager: CameraManager): String? {
         val ids = manager.cameraIdList
         return ids.firstOrNull {
@@ -135,7 +135,7 @@ class RobotCamera(
         } ?: ids.firstOrNull()
     }
 
-    /** Choisit une taille de photo assez nette et assez légère à envoyer. */
+    /** Picks a photo size that is sharp enough and light enough to send. */
     private fun pickSize(manager: CameraManager, id: String): Size? {
         val map = manager.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val sizes = map?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()

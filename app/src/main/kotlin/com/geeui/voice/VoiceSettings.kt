@@ -1,11 +1,11 @@
-/** Réglages que l'on peut modifier dans le menu (serveurs, visages, mot de réveil…). Une valeur enregistrée l'emporte sur celle du lancement. */
+/** Settings that can be changed in the menu (servers, faces, wake word, and so on). A saved value wins over the launch option. */
 package com.geeui.voice
 
 import android.content.Context
 import android.content.Intent
 import com.geeui.voiceemo.HostConfig
 
-/** Liste des réglages du menu. Une valeur déjà enregistrée l'emporte sur l'option passée au lancement. */
+/** List of menu settings. A value already saved wins over the option passed at launch. */
 object VoiceSettings {
     private const val FILE = "geeui_voice"
     private const val SCHEMA = "faces_schema"
@@ -82,13 +82,13 @@ object VoiceSettings {
         "face_backend" to "face_backend",
     )
 
-    /** Libellé affiché dans le menu pour ce réglage. */
+    /** Label shown in the menu for this setting. */
     fun label(key: String): String = labels.getValue(key)
 
-    /** Nom de l'option de lancement qui correspond à ce réglage. */
+    /** Name of the launch option that matches this setting. */
     fun extra(key: String): String = extras.getValue(key)
 
-    /** Met à jour d'anciens réglages une seule fois (anciens visages d'écoute ou d'attente). */
+    /** Updates old settings once (old listen or wait faces). */
     internal fun migrate(prefs: android.content.SharedPreferences) {
         if (prefs.getInt(SCHEMA, 0) >= 2) return
         val edit = prefs.edit()
@@ -98,7 +98,7 @@ object VoiceSettings {
         edit.apply()
     }
 
-    /** Calcule les valeurs réellement utilisées : d'abord ce qui est enregistré, sinon l'option de lancement, sinon le défaut. */
+    /** Computes the values actually used: first what is saved, otherwise the launch option, otherwise the default. */
     fun effective(context: Context, intent: Intent): Map<String, String> {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         migrate(prefs)
@@ -110,7 +110,7 @@ object VoiceSettings {
         }
     }
 
-    /** Enregistre tous les réglages du menu. */
+    /** Saves all of the menu settings. */
     fun save(context: Context, values: Map<String, String>) {
         val edit = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         for ((key, _) in fields) edit.putString(key, values[key]?.trim().orEmpty())

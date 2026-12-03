@@ -1,20 +1,20 @@
-/** Choix de la voix pour une réplique (voix standard ou plus expressive) et envoi au serveur correspondant. */
+/** Choice of voice for a line (standard or more expressive) and sending it to the matching server. */
 package com.geeui.voice.engine
 
 import com.geeui.voiceemo.TtsEngine
 import com.geeui.voiceemo.TtsRoute
 
-/** Consigne remplie juste avant de parler, et lue par le lecteur : quel moteur, quelle émotion, quel accent de voix. */
+/** Plan filled in just before speaking, and read by the player: which engine, which emotion, which voice colouring. */
 class TtsPlan {
-    /** Moteur prévu pour cette réplique (Kokoro par défaut, ou CosyVoice). */
+    /** Engine planned for this line (Kokoro by default, or CosyVoice). */
     var engine: TtsEngine = TtsEngine.KOKORO
-    /** Émotion annoncée à la voix expressive (neutral, happy…). */
+    /** Emotion announced to the expressive voice (neutral, happy, and so on). */
     var emotion: String = "neutral"
-    /** Accent de voix (vitesse, hauteur, volume) prévu pour cette réplique. */
+    /** Voice colouring (speed, pitch, volume) planned for this line. */
     var prosody: com.geeui.voiceemo.Prosody = com.geeui.voiceemo.Prosody.NEUTRAL
 }
 
-/** Lit avec CosyVoice quand le plan le demande. Si le son est vide ou en cas d'échec, on bascule sur Kokoro pour qu'un sidecar absent ne coupe pas la réplique. */
+/** Speaks with CosyVoice when the plan asks for it. If the sound is empty or it fails, it switches to Kokoro so a missing sidecar does not cut the line. */
 class PlannedTts(
     private val plan: TtsPlan,
     private val kokoro: ClipTts,
@@ -50,7 +50,7 @@ class PlannedTts(
         heard()
     }
 
-    /** Prévenait l'écouteur que le son commence vraiment, une seule fois. */
+    /** Told the listener that the sound was really starting, only once. */
     private fun heard() {
         val action = audible
         audible = null
@@ -63,7 +63,7 @@ class PlannedTts(
     }
 }
 
-/** Envoie le texte au serveur de voix expressive. L'appel réseau est injecté pour que les tests restent hors ligne. */
+/** Sends the text to the expressive-voice server. The network call is injected so tests stay offline. */
 class CosyTts(
     private val plan: TtsPlan,
     private val post: (text: String, emotion: String) -> ByteArray,
@@ -80,14 +80,14 @@ class CosyTts(
     }
 
     companion object {
-        /** Nom du modèle CosyVoice utilisé. */
+        /** Name of the CosyVoice model in use. */
         const val MODEL = "Fun-CosyVoice3-0.5B-2512"
 
-        /** Prépare le message envoyé au serveur (texte, émotion, fichier wav). */
+        /** Prepares the message sent to the server (text, emotion, wav file). */
         fun body(text: String, emotion: String, model: String = MODEL): String =
             """{"model":${json(model)},"input":${json(text)},"voice":${json(emotion.ifBlank { "neutral" })},"response_format":"wav"}"""
 
-        /** Met un texte entre guillemets en échappant les caractères spéciaux, pour l'envoyer en JSON. */
+        /** Puts a text in quotes, escaping special characters, so it can be sent as JSON. */
         internal fun json(value: String): String {
             val out = StringBuilder(value.length + 2)
             out.append('"')

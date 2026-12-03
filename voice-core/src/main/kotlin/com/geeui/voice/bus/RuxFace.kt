@@ -1,15 +1,15 @@
-/** Branchement du visage vectoriel RuxFace : qui dessine le visage, quel message envoyer, et comment la bouche suit la voix. */
+/** Hook-up for the RuxFace vector face: who draws the face, which message to send, and how the mouth follows the voice. */
 package com.geeui.voice.bus
 
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-/** Qui dessine le visage du robot. GEEUIFACE (défaut) : les vidéos préenregistrées. RUXFACE : le visage vectoriel de l'application RuxFace, piloté par messages. Si RuxFace n'est pas installé, on revient tout seul aux vidéos. */
+/** Who draws the robot’s face. GEEUIFACE (default): the pre-recorded videos. RUXFACE: the vector face in the RuxFace app, driven by messages. If RuxFace is not installed, it falls back to the videos on its own. */
 enum class FaceBackend {
     GEEUIFACE, RUXFACE;
 
     companion object {
-        /** Lit le réglage : ruxface, rux, gl, opengl ou vectoriel choisissent RuxFace ; tout le reste, y compris vide, choisit GeeUIFace. */
+        /** Reads the setting: ruxface, rux, gl, opengl, or vectoriel select RuxFace; everything else, including empty, selects GeeUIFace. */
         fun parse(raw: String?): FaceBackend = when (raw?.trim()?.lowercase()) {
             "ruxface", "rux", "gl", "opengl", "vector", "vectoriel" -> RUXFACE
             else -> GEEUIFACE
@@ -17,34 +17,34 @@ enum class FaceBackend {
     }
 }
 
-/** Messages que l'application RuxFace écoute (voir son mode d'emploi, section Pilotage). Les numéros de visage hNNNN sont les mêmes que pour GeeUIFace. */
+/** Messages the RuxFace app listens for (see its manual, Pilotage section). The hNNNN face numbers are the same as for GeeUIFace. */
 object RuxFaceProtocol {
-    /** Nom de l'application RuxFace sur le robot. */
+    /** Name of the RuxFace app on the robot. */
     const val PACKAGE = "com.ogrums.ruxface"
-    /** Écran principal de RuxFace, à amener au premier plan. */
+    /** RuxFace’s main screen, to bring to the front. */
     const val ACTIVITY = "com.ogrums.ruxface.MainActivity"
-    /** Message pour changer de visage ou d'état (numéro hNNNN ou identifiant d'état). */
+    /** Message to change the face or the state (an hNNNN number or a state id). */
     const val ACTION_STATE = "com.ogrums.ruxface.STATE"
-    /** Message pour l'ouverture de la bouche, d'après le volume de la voix (0 fermée, 1 grande ouverte). */
+    /** Message for how open the mouth is, from the voice volume (0 closed, 1 wide open). */
     const val ACTION_LEVEL = "com.ogrums.ruxface.LEVEL"
-    /** Message pour régler le visage en détail (yeux, bouche, une action comme un clin d'œil). */
+    /** Message to set the face in detail (eyes, mouth, an action such as a wink). */
     const val ACTION_PARAMS = "com.ogrums.ruxface.PARAMS"
-    /** Intervalle entre deux envois du volume de la bouche pendant la parole (40 ms). */
+    /** Interval between two mouth-volume sends while speaking (40 ms). */
     const val LEVEL_PERIOD_MS = 40L
-    /** Durée pendant laquelle RuxFace garde une valeur de bouche si aucun nouveau message n'arrive (160 ms). */
+    /** How long RuxFace keeps a mouth value if no new message arrives (160 ms). */
     const val LEVEL_HOLD_MS = 160
-    /** Délai au-delà duquel on renvoie le visage même s'il n'a pas changé, au cas où RuxFace aurait été relancé (5 s). */
+    /** Delay after which the face is sent again even if it has not changed, in case RuxFace was restarted (5 s). */
     const val RESEND_MS = 5_000L
 }
 
-/** Calcule le visage à montrer selon l'étape du dialogue, comme le ferait l'écran de l'application, y compris l'émotion qui reste environ 3 s après la phrase. Sert quand c'est RuxFace qui est devant, pas notre écran. */
+/** Computes the face to show for the dialogue step, as the app screen would, including the emotion that stays about 3 s after the sentence. Used when RuxFace is in front, not our screen. */
 class FaceDirector(private val afterglowMs: Long = 3_000L) {
     private var speechEmotion = ""
     private var wasPlaying = false
     private var speechEndedAt = 0L
     private var spoke = false
 
-    /** Renvoie le visage du moment (écoute, attente, parole, émotion, repos). Évite un retour éclair au visage d'attente juste après la parole, par exemple si la réponse arrive un peu tard ou entre deux phrases. */
+    /** Returns the face for this moment (listen, wait, speak, emotion, rest). Avoids a brief flash back to the waiting face just after speech, for example if the reply arrives a little late or between two sentences. */
     fun next(mode: String, playing: Boolean, pose: String, rest: String, now: Long): String {
         val p = pose.ifBlank { rest }
         val face = dialogueFace(mode, playing, p)
@@ -67,20 +67,20 @@ class FaceDirector(private val afterglowMs: Long = 3_000L) {
     }
 }
 
-/** Volume d'une phrase enregistrée au fil du temps, pour ouvrir la bouche : une valeur de 0 (fermée) à 1 (grande ouverte) tous les instants. Le silence reste vers 0, un son fort va vers 1. */
+/** Volume of a recorded sentence over time, to open the mouth: a value from 0 (closed) to 1 (wide open) at each moment. Silence stays near 0, a loud sound goes toward 1. */
 class SpeechEnvelope private constructor(val levels: FloatArray, val windowMs: Int) {
-    /** Ouverture de la bouche à cet instant de la lecture (0 avant ou après le son). */
+    /** How open the mouth is at this moment of playback (0 before or after the sound). */
     fun at(positionMs: Int): Float {
         if (positionMs < 0) return 0f
         val i = positionMs / windowMs
         return if (i < levels.size) levels[i] else 0f
     }
 
-    /** Durée totale du son, en millisecondes. */
+    /** Total duration of the sound, in milliseconds. */
     val durationMs: Int get() = levels.size * windowMs
 
     companion object {
-        /** Calcule l'enveloppe à partir d'un son brut 16 bits. Si le fichier a plusieurs canaux, le premier suffit pour la bouche. */
+        /** Computes the envelope from raw 16-bit sound. If the file has several channels, the first is enough for the mouth. */
         fun fromPcm16(pcm: ByteArray, rate: Int, channels: Int, windowMs: Int = 40,
                       floorDb: Double = -45.0, topDb: Double = -12.0): SpeechEnvelope {
             val frame = 2 * channels.coerceAtLeast(1)
@@ -103,7 +103,7 @@ class SpeechEnvelope private constructor(val levels: FloatArray, val windowMs: I
             return SpeechEnvelope(out, windowMs)
         }
 
-        /** Calcule l'enveloppe depuis un fichier WAV 16 bits. Renvoie rien pour un autre format (mp3, etc.). */
+        /** Computes the envelope from a 16-bit WAV file. Returns nothing for another format (mp3, and so on). */
         fun fromWav(bytes: ByteArray, windowMs: Int = 40): SpeechEnvelope? {
             if (bytes.size < 44 || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" ||
                 String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") return null

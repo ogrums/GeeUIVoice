@@ -1,13 +1,13 @@
-/** Phrases acceptées pour le mot de réveil « Hey Dobby », et le niveau de certitude exigé. */
+/** Accepted phrases for the “Hey Dobby” wake word, and the required confidence. */
 package com.geeui.voice.session
 
-/** Phrases que le reconnaisseur local a le droit d'entendre pour « Hey Dobby », réglées sur des enregistrements de la voix Phonon. « dobi » n'est pas dans le dictionnaire. Un simple « dobby » n'est accepté que s'il est très sûr, pour limiter les faux réveils. */
+/** Phrases the local recognizer is allowed to hear for “Hey Dobby”, tuned on recordings of the Phonon voice. “dobi” is not in the dictionary. A bare “dobby” is accepted only if it is very sure, to limit false wakes. */
 object DobbyPhrase {
-    /** Liste fermée de phrases envoyée au reconnaisseur (y compris un joker pour l'inconnu). */
+    /** Closed list of phrases sent to the recognizer (including a wildcard for the unknown). */
     const val GRAMMAR =
         """["hey dobby", "hé dobby", "et dobby", "salut dobby", "dobby", "[unk]"]"""
 
-    /** Les phrases de réveil acceptées. */
+    /** The accepted wake phrases. */
     val PHRASES: Set<String> = setOf(
         "hey dobby",
         "hé dobby",
@@ -16,16 +16,16 @@ object DobbyPhrase {
         "dobby",
     )
 
-    /** Certitude minimale sur le mot « dobby » dans une phrase à deux mots. */
+    /** Minimum confidence on the word “dobby” in a two-word phrase. */
     const val MIN_DOBBY_CONF = 0.55f
 
-    /** Seuil plus haut pour un « dobby » tout seul, plus court et plus facile à inventer. */
+    /** Higher threshold for a bare “dobby”, which is shorter and easier to invent. */
     const val MIN_BARE_CONF = 0.85f
 
-    /** Décision : accepté ou non, la phrase normalisée, et la raison (inconnu, pas une phrase, trop peu sûr, accepté). */
+    /** Decision: accepted or not, the normalized phrase, and the reason (unknown, not a phrase, not sure enough, accepted). */
     data class Verdict(val accepted: Boolean, val phrase: String, val reason: String)
 
-    /** Nettoie le texte (minuscules, accents, ponctuation) pour le comparer aux phrases prévues. */
+    /** Cleans the text (lowercase, accents, punctuation) so it can be compared to the planned phrases. */
     fun normalize(raw: String): String =
         raw.lowercase()
             .replace('\u00c9', 'é')
@@ -34,7 +34,7 @@ object DobbyPhrase {
             .replace(Regex("\\s+"), " ")
             .trim()
 
-    /** Dit si cette reconnaissance est un vrai réveil. On peut fournir la certitude du mot « dobby », ou à défaut une certitude globale. */
+    /** Says whether this recognition is a real wake. You can provide the confidence of the word “dobby”, or otherwise a global confidence. */
     fun consider(
         text: String,
         dobbyConf: Float? = null,

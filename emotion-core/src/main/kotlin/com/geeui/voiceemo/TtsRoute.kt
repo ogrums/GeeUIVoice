@@ -1,16 +1,16 @@
-/** Choisit quelle voix utiliser pour lire une réponse (voix expressive ou voix standard). */
+/** Chooses which voice to use to speak a reply (expressive voice or standard voice). */
 package com.geeui.voiceemo
 
 enum class TtsEngine { KOKORO, COSYVOICE }
 
-/** Choisit le moteur de voix. CosyVoice (plus expressif) n'est utilisé que si le sidecar a répondu récemment et que l'émotion n'est pas neutre. Sinon on prend Kokoro. Un texte trop long est coupé avant d'être envoyé. */
+/** Chooses the voice engine. CosyVoice (more expressive) is used only if the sidecar answered recently and the emotion is not neutral. Otherwise Kokoro is used. A text that is too long is cut before it is sent. */
 object TtsRoute {
-    /** Longueur maximale d'un texte envoyé à CosyVoice (180 caractères). */
+    /** Maximum length of a text sent to CosyVoice (180 characters). */
     const val MAX_CHARS = 180
-    /** Délai (15 s) au-delà duquel on considère que le sidecar n'est plus joignable. */
+    /** Delay (15 s) after which the sidecar is treated as unreachable. */
     const val HEALTH_MS = 15_000L
 
-    /** Décide entre CosyVoice et Kokoro selon l'émotion, le texte et la fraîcheur du sidecar. */
+    /** Chooses between CosyVoice and Kokoro from the emotion, the text, and how recently the sidecar answered. */
     fun choose(
         text: String,
         emotion: Emotion,
@@ -22,7 +22,7 @@ object TtsRoute {
         return TtsEngine.COSYVOICE
     }
 
-    /** Raccourcit un texte trop long, de préférence à la fin d'une phrase, car le sidecar refuse au-delà de MAX_CHARS. */
+    /** Shortens a text that is too long, preferably at the end of a sentence, because the sidecar refuses anything beyond MAX_CHARS. */
     fun clip(text: String): String {
         val clean = text.trim()
         if (clean.length <= MAX_CHARS) return clean

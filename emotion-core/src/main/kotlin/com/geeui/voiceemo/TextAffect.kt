@@ -1,7 +1,7 @@
-/** Devine une émotion à partir de mots-clés dans ce que l'utilisateur a dit. */
+/** Guesses an emotion from keywords in what the user said. */
 package com.geeui.voiceemo
 
-/** Cherche dans la phrase transcrits des mots comme « content » ou « triste ». Un mot clair suffit : la certitude est assez haute pour éventuellement changer le visage. Aucun second modèle n'est utilisé. */
+/** Looks in the transcribed sentence for words such as “content” or “triste”. One clear word is enough: confidence is high enough that it may change the face. No second model is used. */
 object TextAffect {
     private val groups = listOf(
         Emotion.ANGRY to listOf("colère", "colere", "furieux", "furieuse", "angry", "rage"),
@@ -12,7 +12,7 @@ object TextAffect {
         Emotion.DISGUST to listOf("dégoût", "degout", "dégoûtant", "degoutant", "beurk", "disgust", "disgusting"),
     )
 
-    /** Parcourt le texte et renvoie la première émotion dont un mot est présent, ou « inconnue » s'il n'y en a aucun. */
+    /** Walks the text and returns the first emotion whose word is present, or “unknown” if there is none. */
     fun of(text: String): Affect {
         val lower = text.lowercase()
         for ((emotion, words) in groups) {

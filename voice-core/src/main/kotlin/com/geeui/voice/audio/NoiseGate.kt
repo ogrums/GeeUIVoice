@@ -1,22 +1,22 @@
-/** Filtre le bruit de fond devant le mot de réveil, pour ne pas écouter en permanence. */
+/** Filters background noise in front of the wake word, so we are not listening all the time. */
 package com.geeui.voice.audio
 
-/** Barrière d'énergie devant l'écoute du mot de réveil. Un seuil fixe trop bas laissait presque tout passer (le micro du robot gonfle le bruit de la pièce). En mode automatique, le seuil suit le bruit ambiant : il baisse vite si ça s'apaise, monte lentement, et un son ne passe que s'il est nettement plus fort. Un ventilateur est appris en 1 à 2 minutes, sans rendre le mot de réveil inaudible. */
+/** An energy gate in front of wake-word listening. A fixed threshold that is too low let almost everything through (the robot microphone boosts room noise). In automatic mode, the threshold follows the background noise: it drops quickly if things quieten, rises slowly, and a sound only passes if it is clearly louder. A fan is learned in 1 to 2 minutes, without making the wake word inaudible. */
 class NoiseGate(
     private val fixed: Int? = null,
     private val minGate: Int = 50,
     private val maxGate: Int = 300,
     private val factor: Double = 2.0,
 ) {
-    /** Niveau de bruit de fond actuellement estimé. */
+    /** The background noise level currently estimated. */
     var floor: Double = minGate.toDouble()
         private set
 
-    /** Seuil à dépasser pour qu'un son soit envoyé au reconnaisseur. En mode fixe, c'est la valeur réglée ; en mode auto, c'est un multiple du bruit de fond, limité entre un minimum et un maximum. */
+    /** Threshold a sound must pass to be sent to the recognizer. In fixed mode, this is the set value; in auto mode, it is a multiple of the background noise, limited between a minimum and a maximum. */
     val gate: Int
         get() = fixed ?: (floor * factor).toInt().coerceIn(minGate, maxGate)
 
-    /** Dit si ce morceau d'audio doit être écouté pour le mot de réveil. En mode auto, met aussi à jour le bruit de fond (très peu pendant la parole, pour que « Hey Dobby » lui-même ne relève pas le seuil). */
+    /** Says whether this audio chunk should be listened to for the wake word. In auto mode, it also updates the background noise (very little during speech, so “Hey Dobby” itself does not raise the threshold). */
     fun pass(rms: Double): Boolean {
         val open = rms >= gate
         if (fixed == null) {
@@ -34,7 +34,7 @@ class NoiseGate(
     }
 
     companion object {
-        /** Lit le réglage : « auto » (défaut) ou un nombre fixe, par exemple « 50 ». */
+        /** Reads the setting: “auto” (default) or a fixed number, for example “50”. */
         fun parse(raw: String?): NoiseGate {
             val v = raw?.trim()?.lowercase().orEmpty()
             val n = v.toIntOrNull()

@@ -1,4 +1,4 @@
-/** Envoie les ordres (visage, mouvement, lumière, parole) au service interne du robot. */
+/** Sends orders (face, motion, light, speech) to the robot’s internal service. */
 package com.geeui.voice
 
 import android.content.ComponentName
@@ -14,14 +14,14 @@ import com.geeui.voice.bus.RobotBus
 import com.geeui.voice.bus.faceCommand
 import java.util.concurrent.Executors
 
-/** Relais vers le service du robot. Un mouvement allume d'abord l'alimentation des moteurs. À la connexion, la lumière de l'antenne est éteinte si une session précédente l'avait laissée allumée. */
+/** Relay to the robot service. A motion first turns on the motor power. On connection, the antenna light is turned off if a previous session had left it on. */
 class AidlBus(context: Context) : RobotBus, ServiceConnection {
     private val appContext: Context = context.applicationContext
     private var remote: IBinder? = null
     private var motorOn = false
-    /** Vrai une fois que l'on a éteint l'antenne au premier branchement, pour ne pas le refaire à chaque reconnexion. */
+    /** True once the antenna has been turned off on the first connection, so it is not done again on every reconnection. */
     private var startedDark = false
-    /** Action appelée dès que le service du robot est joignable (et à chaque reconnexion). */
+    /** Action called as soon as the robot service is reachable (and on every reconnection). */
     var onConnected: (() -> Unit)? = null
     private var speechCallback: IBinder? = null
     private val faceGate = Executors.newSingleThreadExecutor { r ->
@@ -36,7 +36,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         appContext.bindService(intent, this, Context.BIND_AUTO_CREATE)
     }
 
-    /** Le service du robot vient d'être trouvé : on s'y accroche, on réenregistre l'écoute de parole, et on éteint l'antenne au premier branchement. */
+    /** The robot service has just been found: we attach to it, re-register speech listening, and turn the antenna off on the first connection. */
     override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
         remote = service
         Log.i(TAG, "letianpai bound")
@@ -49,17 +49,17 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         onConnected?.invoke()
     }
 
-    /** Le service du robot n'est plus joignable : on oublie la connexion. */
+    /** The robot service is no longer reachable: the connection is forgotten. */
     override fun onServiceDisconnected(name: ComponentName?) {
         remote = null
         motorOn = false
         Log.i(TAG, "letianpai unbound")
     }
 
-    /** Vrai si le service du robot est actuellement joignable. */
+    /** True if the robot service is currently reachable. */
     fun connected(): Boolean = remote != null
 
-    /** Se détache du service et arrête le fil des visages. On peut l'appeler plusieurs fois sans risque. */
+    /** Detaches from the service and stops the face thread. It can be called several times safely. */
     fun close() {
         onConnected = null
         try {
@@ -114,7 +114,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         )
     }
 
-    /** Allume l'alimentation des moteurs (jambes et anti-chute), une seule fois. */
+    /** Turns on motor power (legs and anti-fall), only once. */
     private fun openMotor() {
         if (motorOn) return
         call("setMcuCommand", "powerControl", """{"function":3,"status":1}""")
@@ -122,7 +122,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         motorOn = true
     }
 
-    /** Enregistre le visage demandé. En mode RuxFace, on n'envoie pas de vidéo à GeeUIFace (RuxFace le dessine déjà). Sinon, la demande est mise en file pour le service du robot. */
+    /** Records the requested face. In RuxFace mode, no video is sent to GeeUIFace (RuxFace already draws it). Otherwise the request is queued for the robot service. */
     override fun showFace(faceId: String) {
         VoiceHud.recordFace(faceId)
         // RuxFace backend: the face on screen is computed from VoiceHud and sent to RuxFace by VoiceLoop;
@@ -131,7 +131,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         faceGate.execute { sendFace(faceId) }
     }
 
-    /** Envoie vraiment le changement de visage, en évitant de répéter le même trop tôt et en laissant un court délai au décodeur vidéo du robot. */
+    /** Really sends the face change, avoiding a repeat of the same one too soon and leaving a short delay for the robot’s video decoder. */
     private fun sendFace(faceId: String) {
         val now = SystemClock.elapsedRealtime()
         if (faceId == lastFaceSent && now - lastFaceAt < FACE_SKIP_MS) {
@@ -150,32 +150,32 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         lastFaceAt = SystemClock.elapsedRealtime()
     }
 
-    /** Envoie une commande d'application au service du robot. */
+    /** Sends an application command to the robot service. */
     fun appCmd(command: String, data: String) {
         call("setAppCmd", command, data)
     }
 
-    /** Demande ou signale un état du robot. */
+    /** Asks for or reports a robot status. */
     fun robotStatusCmd(command: String, data: String) {
         call("setRobotStatusCmd", command, data)
     }
 
-    /** Demande au robot de sortir de l'écran éteint ou très sombre. */
+    /** Asks the robot to leave a dark or very dim screen. */
     fun exitDarkScreen() {
         robotStatusCmd("controlDisplayMode", "exitDarkScreen")
     }
 
-    /** Demande au service d'origine de lâcher le micro, pour que nous puissions écouter. */
+    /** Asks the original service to release the microphone, so we can listen. */
     fun pauseLexAudio() {
         robotStatusCmd("stop_audio_service", "stop_audio_service")
     }
 
-    /** Rend le micro au service d'origine, pour qu'il puisse à nouveau entendre « Hi RUX ». */
+    /** Gives the microphone back to the original service, so it can hear “Hi RUX” again. */
     fun resumeLexAudio() {
         robotStatusCmd("start_audio_service", "start_audio_service")
     }
 
-    /** S'abonne aux événements de parole du service d'origine (réveil, etc.). */
+    /** Subscribes to speech events from the original service (wake, and so on). */
     fun registerSpeechCallback(callback: IBinder): Boolean {
         speechCallback = callback
         val binder = remote ?: return false
@@ -201,7 +201,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         }
     }
 
-    /** Se désabonne de ces événements. */
+    /** Unsubscribes from those events. */
     fun unregisterSpeechCallback() {
         val callback = speechCallback ?: return
         speechCallback = null
@@ -222,7 +222,7 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
         }
     }
 
-    /** Envoie une commande nommée au service du robot. Une commande inconnue ou un service coupé est noté, sans faire planter l'application. */
+    /** Sends a named command to the robot service. An unknown command or a dropped service is logged, without crashing the app. */
     private fun call(method: String, command: String, data: String) {
         val binder = remote ?: return
         val out = Parcel.obtain()

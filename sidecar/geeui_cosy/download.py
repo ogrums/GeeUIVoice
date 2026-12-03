@@ -1,4 +1,4 @@
-"""Télécharge le modèle de voix CosyVoice. Ne clone pas le reste du projet CosyVoice."""
+"""Downloads the CosyVoice voice model. Does not clone the rest of the CosyVoice project."""
 
 import argparse
 import io
@@ -15,12 +15,12 @@ PROMPT_URL = "https://github.com/QwenAudio/CosyVoice/raw/refs/heads/main/asset/z
 
 
 def prompt_path(model_dir: Path) -> Path:
-    """Chemin du petit fichier d'exemple vocal utilisé par le modèle."""
+    """Path of the small voice-example file used by the model."""
     return model_dir / "asset" / "zero_shot_prompt.wav"
 
 
 def _chunks(data: bytes):
-    """Parcourt les morceaux d'un fichier WAV (en-tête, données…)."""
+    """Walks the chunks of a WAV file (header, data, and so on)."""
     if len(data) < 12 or not data.startswith(b"RIFF") or data[8:12] != b"WAVE":
         raise ValueError("not a wav")
     pos = 12
@@ -66,7 +66,7 @@ def to_pcm16(data: bytes) -> bytes:
 
 
 def ready(model_dir: Path) -> bool:
-    """Vrai si le modèle est déjà téléchargé et utilisable."""
+    """True if the model is already downloaded and usable."""
     wav = prompt_path(model_dir)
     if not (model_dir / "llm.pt").is_file() or not wav.is_file():
         return False
@@ -78,7 +78,7 @@ def ready(model_dir: Path) -> bool:
 
 
 def fetch_prompt(url: str = PROMPT_URL) -> bytes:
-    """Récupère le fichier d'exemple vocal."""
+    """Fetches the voice-example file."""
     with urlopen(url, timeout=120) as resp:
         data = resp.read()
     try:
@@ -88,7 +88,7 @@ def fetch_prompt(url: str = PROMPT_URL) -> bytes:
 
 
 def ensure_prompt(model_dir: Path, fetch=fetch_prompt) -> Path:
-    """S'assure que le fichier d'exemple est présent, en le téléchargeant si besoin."""
+    """Makes sure the example file is present, downloading it if needed."""
     dest = prompt_path(model_dir)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_file():
@@ -107,7 +107,7 @@ def ensure_prompt(model_dir: Path, fetch=fetch_prompt) -> Path:
 
 
 def download(model_dir: Path) -> Path:
-    """Télécharge le modèle complet dans le dossier prévu."""
+    """Downloads the full model into the planned folder."""
     model_dir = model_dir.resolve()
     if not (model_dir / "llm.pt").is_file():
         from huggingface_hub import snapshot_download
@@ -123,7 +123,7 @@ def download(model_dir: Path) -> Path:
 
 
 def main():
-    """Point d'entrée en ligne de commande pour lancer le téléchargement."""
+    """Command-line entry point to start the download."""
     parser = argparse.ArgumentParser(description=f"Fetch {MODEL_ID}")
     parser.add_argument("--dir", default=f"models/{MODEL_NAME}")
     args = parser.parse_args()

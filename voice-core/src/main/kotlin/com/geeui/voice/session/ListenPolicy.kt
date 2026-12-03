@@ -1,10 +1,10 @@
-/** Décide quand garder le micro et quand le rendre, et filtre les vrais réveils des faux. */
+/** Decides when to keep the microphone and when to give it back, and filters real wakes from false ones. */
 package com.geeui.voice.session
 
-/** Résultat d'un signal de réveil : accepté ou ignoré, avec la raison, pour le journal. */
+/** Result of a wake signal: accepted or ignored, with the reason, for the log. */
 data class WakeVerdict(val accepted: Boolean, val reason: String)
 
-/** Façon d'écouter : se réveiller sur le mot-clé, ou garder le micro en permanence. */
+/** How to listen: wake on the keyword, or keep the microphone all the time. */
 enum class ListenMode {
     /** Wake if [callbackAvailable], otherwise continuous VAD. */
     AUTO,
@@ -14,7 +14,7 @@ enum class ListenMode {
     CONTINUOUS,
 }
 
-/** Dit si le robot doit tenir le micro ou le laisser au service d'origine, et si un signal de réveil est un vrai départ de conversation. */
+/** Says whether the robot should hold the microphone or leave it to the original service, and whether a wake signal is a real start of a conversation. */
 class ListenPolicy(
     mode: ListenMode = ListenMode.AUTO,
     val idleTimeoutMs: Long = DEFAULT_IDLE_MS,
@@ -45,7 +45,7 @@ class ListenPolicy(
             ListenMode.WAKE, ListenMode.AUTO -> callbackAvailable || dobbyEnabled
         }
 
-    /** Change le mot de réveil autorisé (Hi RUX, Hey Dobby, ou les deux). */
+    /** Changes the allowed wake word (Hi RUX, Hey Dobby, or both). */
     fun setWakeSource(next: WakeSource) {
         wakeSource = next
         if (resolved) {
@@ -65,7 +65,7 @@ class ListenPolicy(
     private var trimArmed: Boolean = false
     private var trimUntil: Long = 0L
 
-    /** Change le mode d'écoute (auto, mot-clé, ou micro en continu). */
+    /** Changes the listen mode (auto, keyword, or continuous microphone). */
     fun setMode(next: ListenMode) {
         mode = next
         if (!useWake && resolved) {
@@ -76,7 +76,7 @@ class ListenPolicy(
         }
     }
 
-    /** Signale si le service d'origine peut nous prévenir d'un réveil. Cela fait basculer le mode automatique. */
+    /** Reports whether the original service can tell us about a wake. This switches the automatic mode. */
     fun onCallbackAvailable(ok: Boolean) {
         callbackAvailable = ok
         resolved = true
@@ -89,7 +89,7 @@ class ListenPolicy(
         }
     }
 
-    /** Enregistre un réveil accepté et dit si l'on doit prendre le micro maintenant. */
+    /** Records an accepted wake and says whether we should take the microphone now. */
     fun onWake(at: Long = clock()): Boolean {
         if (!useWake) return false
         holdingMic = true
@@ -97,12 +97,12 @@ class ListenPolicy(
         return true
     }
 
-    /** Note que l'on vient de rendre le micro au service d'origine, pour ignorer un faux réveil qui suivrait tout de suite. */
+    /** Notes that we just gave the microphone back to the original service, so a false wake that would follow at once is ignored. */
     fun onLexResumed(at: Long = clock()) {
         lexResumedAt = at
     }
 
-    /** Examine un événement du service d'origine et dit s'il s'agit d'un vrai « Hi RUX », ou d'un signal à ignorer (bip, statut, etc.). */
+    /** Looks at an event from the original service and says whether it is a real “Hi RUX”, or a signal to ignore (beep, status, and so on). */
     fun considerWake(command: String, data: String, at: Long = clock()): WakeVerdict {
         val cmd = command.trim()
         val payload = data.trim()
@@ -128,7 +128,7 @@ class ListenPolicy(
         return WakeVerdict(true, "accepted")
     }
 
-    /** Accepte un réveil local (« Hey Dobby ») et prend le micro. */
+    /** Accepts a local wake (“Hey Dobby”) and takes the microphone. */
     fun acceptLocalWake(at: Long = clock()): WakeVerdict {
         if (!dobbyEnabled) {
             return WakeVerdict(false, "dobby-off")
@@ -141,28 +141,28 @@ class ListenPolicy(
         return WakeVerdict(true, "accepted")
     }
 
-    /** Démarre la courte fenêtre pendant laquelle on jette le son (bip système juste après le réveil). */
+    /** Starts the short window during which the sound is dropped (the system beep just after the wake). */
     fun beginPostWakeTrim(at: Long = clock()) {
         if (!trimArmed) return
         trimArmed = false
         trimUntil = at + POST_WAKE_TRIM_MS
     }
 
-    /** Vrai tant que l'on doit ignorer le son juste après le réveil, et ne pas le donner au détecteur de parole. */
+    /** True while the sound just after the wake must be ignored, and not given to the speech detector. */
     fun shouldDropFrame(at: Long = clock()): Boolean = trimUntil > 0L && at < trimUntil
 
-    /** Vrai si le message est un simple état d'écoute, pas un réveil. */
+    /** True if the message is a simple listening status, not a wake. */
     private fun isListeningStatus(data: String): Boolean =
         data.equals("avatar.listening", ignoreCase = true) ||
             data.contains("avatar.listening", ignoreCase = true)
 
-    /** À appeler à la fin d'un tour, pour démarrer le délai avant de rendre le micro. */
+    /** Call this at the end of a turn, to start the delay before giving the microphone back. */
     fun onTurnEnded(at: Long = clock()) {
         if (!useWake || !holdingMic) return
         deadline = at + idleTimeoutMs
     }
 
-    /** Appelé régulièrement : si le robot est au repos depuis assez longtemps, rend le micro et renvoie vrai. */
+    /** Called regularly: if the robot has been at rest long enough, gives the microphone back and returns true. */
     fun onTick(busy: Boolean = false, at: Long = clock()): Boolean {
         if (busy || !useWake || !holdingMic) return false
         if (at >= deadline && deadline > 0L) {
@@ -173,7 +173,7 @@ class ListenPolicy(
         return false
     }
 
-    /** Vrai si l'on doit encore garder le micro (mode continu, ou conversation en cours). */
+    /** True if we should still keep the microphone (continuous mode, or a conversation in progress). */
     fun shouldHoldMic(): Boolean {
         if (!resolved && mode != ListenMode.CONTINUOUS) return false
         if (!useWake) return true
@@ -184,10 +184,10 @@ class ListenPolicy(
         const val DEFAULT_IDLE_MS = 12_000L
         /** Ignore `wakeup_status` after we ourselves resume Lex's audio service. */
         const val POST_RESUME_IGNORE_MS = 2_000L
-        /** Durée du son jeté après un réveil (bip système). */
+        /** Duration of the sound dropped after a wake (the system beep). */
         const val POST_WAKE_TRIM_MS = 350L
 
-        /** Lit le réglage du mode d'écoute (auto, wake, continuous). */
+        /** Reads the listen-mode setting (auto, wake, continuous). */
         fun parseMode(raw: String?): ListenMode = when (raw?.trim()?.lowercase()) {
             "wake", "wakeup", "hi-rux", "hirux", "hi_rux" -> ListenMode.WAKE
             "continuous", "continous", "vad", "always" -> ListenMode.CONTINUOUS

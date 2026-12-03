@@ -1,7 +1,7 @@
-/** Assemble une réponse parlée : émotion retenue, humeur, posture et choix de la voix. */
+/** Builds a spoken reply: chosen emotion, mood, pose, and which voice to use. */
 package com.geeui.voiceemo
 
-/** Une réponse après arbitrage et humeur : le texte à dire, ce que l'utilisateur a exprimé, l'humeur du robot, la posture et le moteur de voix. Les commandes directes (avancer, etc.) ne passent pas par ici. */
+/** A reply after arbitration and mood: the text to say, what the user expressed, the robot’s mood, the pose, and the voice engine. Direct commands (walk forward, and so on) do not go through here. */
 data class EmotionTurn(
     val say: String,
     val user: Affect,
@@ -10,9 +10,9 @@ data class EmotionTurn(
     val engine: TtsEngine,
 )
 
-/** Enchaîne arbitrage, mise à jour de l'humeur et choix de la voix pour produire une EmotionTurn. */
+/** Runs arbitration, updates the mood, and chooses the voice to produce an EmotionTurn. */
 object EmotionPipeline {
-    /** À partir du texte à dire et des votes voix/texte, met à jour l'humeur et construit la réponse complète (posture + voix). */
+    /** From the text to say and the voice/text votes, updates the mood and builds the full reply (pose + voice). */
     fun turn(
         say: String,
         audio: Affect,

@@ -1,17 +1,17 @@
-/** Comment la vidéo de repos est jouée à l'écran (en boucle, une fois, ou rejouée de temps en temps). */
+/** How the rest video is played on screen (looping, once, or replayed from time to time). */
 package com.geeui.voice.bus
 
-/** Façon de jouer le visage de repos sur notre écran. Le laisser tourner en boucle occupe le décodeur toute la journée (environ un quart d'un cœur du processeur). Avec replaySec = 0 et loop = false, on joue une fois et on garde la dernière image. */
+/** How the rest face is played on our screen. Leaving it looping keeps the decoder busy all day (about a quarter of one processor core). With replaySec = 0 and loop = false, it plays once and holds the last image. */
 data class IdleVideo(val loop: Boolean, val replaySec: Int = 0) {
     companion object {
-        /** Jouer le visage de repos en boucle continue. */
+        /** Play the rest face in a continuous loop. */
         val LOOP = IdleVideo(loop = true)
-        /** Le jouer une seule fois, puis garder la dernière image. */
+        /** Play it once, then hold the last image. */
         val ONCE = IdleVideo(loop = false)
-        /** Choix du 14 novembre 2026 : une lecture toutes les 30 secondes. */
+        /** Choice of 14 November 2026: one playback every 30 seconds. */
         val DEFAULT = IdleVideo(loop = false, replaySec = 30)
 
-        /** Lit le réglage : un nombre de secondes entre deux lectures (minimum 10, défaut 30), « loop » pour la boucle, ou « once » pour une seule fois. */
+        /** Reads the setting: a number of seconds between plays (minimum 10, default 30), “loop” for a continuous loop, or “once” for a single play. */
         fun parse(raw: String?): IdleVideo {
             val v = raw?.trim()?.lowercase().orEmpty()
             if (v.isEmpty()) return DEFAULT

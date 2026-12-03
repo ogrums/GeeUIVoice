@@ -1,9 +1,9 @@
-/** Visage montré au repos, éventuellement selon l'humeur du robot. */
+/** Face shown at rest, optionally following the robot’s mood. */
 package com.geeui.voice.bus
 
-/** Visage affiché au repos (après une réplique, et sur l'écran inactif). Par défaut h0059 ; l'humeur envoyée par le sidecar peut en choisir un autre. Ce sont les vidéos de GeeUIFace. */
+/** Face shown at rest (after a line, and on the idle screen). Default is h0059; the mood sent by the sidecar may pick another. These are GeeUIFace videos. */
 object RestFace {
-    /** Correspondance entre une humeur (calme, content, triste…) et un numéro de visage. Une humeur inconnue reprend h0059. */
+    /** Map from a mood (calm, happy, sad, and so on) to a face number. An unknown mood falls back to h0059. */
     val BY_MOOD = mapOf(
         "calme" to IDLE_FACE, // h0059 常规环, boucle neutre
         "content" to "h0060", // 笑容环, boucle sourire (pas h0063 回正黄)
@@ -15,15 +15,15 @@ object RestFace {
     )
 
     @Volatile
-    /** Visage de repos en vigueur en ce moment. */
+    /** The rest face in effect right now. */
     var current: String = IDLE_FACE
 
-    /** Renvoie le visage qui correspond à cette humeur, ou le visage neutre si elle est inconnue. */
+    /** Returns the face that matches this mood, or the neutral face if it is unknown. */
     fun forMood(label: String): String = BY_MOOD[label.trim().lowercase()] ?: IDLE_FACE
 
-    /** Vrai s'il s'agit du visage de repos simple, d'un visage de la rotation calme, ou du visage d'humeur actuel. */
+    /** True if this is the plain rest face, a face from the calm rotation, or the current mood face. */
     fun isRest(face: String): Boolean = face == IDLE_FACE || face == current || IdleFaces.isIdle(face)
 
-    /** Vrai si l'humeur est la boucle calme par défaut, donc la rotation de visages calmes peut tourner. */
+    /** True if the mood is the default calm loop, so the calm-face rotation may run. */
     fun isCalm(): Boolean = current == IDLE_FACE
 }

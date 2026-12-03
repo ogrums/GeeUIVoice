@@ -1,4 +1,4 @@
-/** Mesure le micro du robot (volume, silence, source) pour diagnostiquer un micro trop bas ou coupé. */
+/** Measures the robot microphone (volume, silence, source) to diagnose a microphone that is too quiet or cut off. */
 package com.geeui.voice
 
 import android.content.Context
@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.sqrt
 
-/** Sonde du micro : enregistre un court instant, note le volume et si le signal est coupé, et écrit un compte rendu lisible depuis l'ordinateur. */
+/** Microphone probe: records a short moment, notes the volume and whether the signal is cut off, and writes a report readable from the computer. */
 object MicProbe {
     const val ACTION = "com.geeui.voice.TEST_MIC"
     const val TAG = "GeeUIVoiceTest"
@@ -29,7 +29,7 @@ object MicProbe {
         "CAMCORDER" to MediaRecorder.AudioSource.CAMCORDER,
     )
 
-    /** Exécute la sonde et écrit le résultat dans le dossier demandé. */
+    /** Runs the probe and writes the result into the requested folder. */
     fun run(context: Context, bus: AidlBus?, outDir: File): File {
         outDir.mkdirs()
         val status = File(outDir, "status.txt")
@@ -80,13 +80,13 @@ object MicProbe {
         return file
     }
 
-    /** Note dans le journal l'état technique de la session micro. */
+    /** Notes in the log the technical state of the microphone session. */
     fun logClientState(tag: String, am: AudioManager, sessionId: Int) {
         val row = clientState(am, sessionId)
         Log.i(TAG, "$tag $row")
     }
 
-    /** Met le micro en pause le temps de la mesure, si demandé. */
+    /** Pauses the microphone for the duration of the measurement, if requested. */
     private fun applyPause(bus: AidlBus?, mode: String) {
         when (mode) {
             "app" -> bus?.appCmd("stop_audio_service", "com.geeui.lex")
@@ -95,7 +95,7 @@ object MicProbe {
         Log.i(TAG, "mic probe pause=$mode")
     }
 
-    /** Remet le micro en marche après la pause. */
+    /** Puts the microphone back on after the pause. */
     private fun applyResume(bus: AidlBus?, mode: String) {
         when (mode) {
             "app" -> bus?.appCmd("start_audio_service", "com.geeui.lex")
@@ -104,7 +104,7 @@ object MicProbe {
         Log.i(TAG, "mic probe resume=$mode")
     }
 
-    /** Enregistre un court passage et calcule le volume, le pic, et si le signal est resté coupé. */
+    /** Records a short passage and computes the volume, the peak, and whether the signal stayed cut off. */
     private fun recordOne(context: Context, pause: String, sourceName: String, source: Int): JSONObject {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val obj = JSONObject()
@@ -190,7 +190,7 @@ object MicProbe {
         return obj
     }
 
-    /** Résumé technique des clients audio, pour le compte rendu. */
+    /** Technical summary of the audio clients, for the report. */
     private fun clientsJson(am: AudioManager): JSONArray {
         val arr = JSONArray()
         for (c in am.activeRecordingConfigurations) {
@@ -199,7 +199,7 @@ object MicProbe {
         return arr
     }
 
-    /** Lit l'état d'une session audio (ouverte, coupée, volume…). */
+    /** Reads the state of an audio session (open, cut off, volume, and so on). */
     private fun clientState(am: AudioManager, sessionId: Int): JSONObject {
         for (c in am.activeRecordingConfigurations) {
             if (c.clientAudioSessionId == sessionId) return clientState(c)
@@ -207,7 +207,7 @@ object MicProbe {
         return JSONObject().put("session", sessionId).put("present", false)
     }
 
-    /** Lit l'état d'une session audio (ouverte, coupée, volume…). */
+    /** Reads the state of an audio session (open, cut off, volume, and so on). */
     private fun clientState(c: AudioRecordingConfiguration): JSONObject {
         val obj = JSONObject()
         obj.put("session", c.clientAudioSessionId)
@@ -226,7 +226,7 @@ object MicProbe {
         return obj
     }
 
-    /** Rend le fichier lisible depuis l'ordinateur (y compris une copie dans un dossier temporaire). */
+    /** Makes the file readable from the computer (including a copy in a temporary folder). */
     fun publish(file: File) {
         try {
             file.setReadable(true, false)

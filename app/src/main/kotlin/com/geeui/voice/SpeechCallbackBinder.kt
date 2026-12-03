@@ -1,4 +1,4 @@
-/** Reçoit les événements de parole du service d'origine (notamment le réveil « Hi RUX »). */
+/** Receives speech events from the original service (in particular the “Hi RUX” wake). */
 package com.geeui.voice
 
 import android.os.Binder
@@ -7,7 +7,7 @@ import android.os.Parcel
 import android.util.Log
 import com.geeui.voice.bus.LtpApi
 
-/** Écoute les messages du service d'origine et les transmet à notre boucle (commande et données), sans bloquer si un traitement échoue. */
+/** Listens to messages from the original service and forwards them to our loop (command and data), without blocking if a handling fails. */
 class SpeechCallbackBinder(
     private val onCommand: (command: String, data: String) -> Unit,
 ) : Binder() {
@@ -15,7 +15,7 @@ class SpeechCallbackBinder(
         attachInterface(null, LtpApi.SPEECH_CALLBACK_TOKEN)
     }
 
-    /** Reçoit un message du service d'origine et, s'il s'agit d'un événement de parole, le passe à notre traitement. */
+    /** Receives a message from the original service and, if it is a speech event, passes it to our handling. */
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         when (code) {
             IBinder.INTERFACE_TRANSACTION -> {

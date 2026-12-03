@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Serveur du sidecar GeeUIVoice : humeur, choix de la voix, transcription, discussion (via nanobot) et configuration.
+"""GeeUIVoice sidecar server: mood, voice choice, transcription, chat (through nanobot), and configuration.
 
-Les variables d'environnement vides reprennent les valeurs par défaut. Lemonade reste le chemin de la voix Kokoro. CosyVoice est un second serveur, éteint tant qu'on ne le règle pas.
+Empty environment variables fall back to the defaults. Lemonade remains the path for the Kokoro voice. CosyVoice is a second server, off until it is configured.
 """
 
 import concurrent.futures
@@ -67,7 +67,7 @@ DEFAULTS = {
 
 
 def env(name):
-    """Lit une variable d'environnement, ou la valeur par défaut si elle est vide."""
+    """Reads an environment variable, or the default if it is empty."""
     raw = os.environ.get(name)
     if raw is None or not raw.strip():
         return DEFAULTS[name]
@@ -75,7 +75,7 @@ def env(name):
 
 
 def config():
-    """Construit la configuration actuelle (adresses, modèles) à envoyer à l'application."""
+    """Builds the current configuration (addresses, models) to send to the app."""
     cosy = env("COSYVOICE_HOST")
     emo = env("EMO_HOST").rstrip("/")
     parsed = urlparse(emo if "://" in emo else "http://" + emo)
@@ -113,7 +113,7 @@ mood = {"emotion": "neutral", "intensity": 0.0, "at": time.time()}
 
 
 def _with_model_field(body, content_type, model):
-    """Ajoute le champ multipart `model` (exigé par Lemonade) s'il manque."""
+    """Adds the multipart `model` field (required by Lemonade) if it is missing."""
     match = re.search(r'boundary="?([^";]+)"?', content_type)
     if not match or not model:
         return body
@@ -127,7 +127,7 @@ def _with_model_field(body, content_type, model):
 
 
 def parse_label(raw):
-    """Traduit un mot d'émotion en étiquette connue, ou neutre si inconnu."""
+    """Turns an emotion word into a known label, or neutral if it is unknown."""
     key = (raw or "").strip().lower()
     aliases = {"cheerful": "happy", "joy": "happy", "sadness": "sad",
                "anger": "angry", "afraid": "fear", "fearful": "fear",
@@ -137,7 +137,7 @@ def parse_label(raw):
 
 
 def decay(now):
-    """Fait diminuer l'humeur avec le temps, jusqu'au neutre."""
+    """Lets the mood fade with time, down to neutral."""
     elapsed = max(0.0, now - mood["at"])
     if elapsed and mood["intensity"]:
         mood["intensity"] *= 0.5 ** (elapsed / HALF_LIFE)
@@ -148,7 +148,7 @@ def decay(now):
 
 
 def observe(label, confidence, now):
-    """Intègre une nouvelle émotion observée dans l'humeur du robot."""
+    """Folds a newly observed emotion into the robot’s mood."""
     decay(now)
     confidence = max(0.0, min(1.0, float(confidence)))
     if confidence <= 0:
@@ -175,7 +175,7 @@ def select_providers(available, override=""):
 
 
 def onnx_audio_vote(wav):
-    """Classifie un WAV PCM 16 kHz ; le signal ONNX est toujours batché."""
+    """Classifies a 16 kHz PCM WAV; the ONNX signal is always batched."""
     model = env("EMO_AUDIO_ONNX")
     if not model:
         return _fallback_audio(wav)
@@ -229,7 +229,7 @@ _onnx_stats = {"classifications": 0, "failures": 0, "last_error": None}
 
 
 def _record_onnx_error(exc):
-    """Rend chaque erreur distincte visible sans saturer le journal."""
+    """Makes each distinct error visible without flooding the log."""
     message = f"{type(exc).__name__}: {exc}"
     with _onnx_lock:
         _onnx_stats["failures"] += 1
@@ -241,13 +241,13 @@ def _record_onnx_error(exc):
 
 
 def _fallback_audio(wav):
-    """Vote d'émotion de secours quand le modèle audio n'est pas disponible."""
+    """Fallback emotion vote when the audio model is not available."""
     _onnx_local.source = "fallback"
     return audio_command_vote(wav)
 
 
 def classify_logits(output):
-    """Logits natifs ou pooling NumPy [B,T,D], puis couche linéaire."""
+    """Native logits or NumPy pooling [B,T,D], then a linear layer."""
     import numpy as np
     values = np.asarray(output.tolist() if hasattr(output, "tolist") else output)
     if values.ndim == 2:
@@ -262,7 +262,7 @@ def classify_logits(output):
 
 
 def _audio_head():
-    """Dernière couche du modèle audio, pour lire les étiquettes."""
+    """Last layer of the audio model, to read the labels."""
     global _onnx_head
     if _onnx_head is not None:
         return _onnx_head
@@ -289,7 +289,7 @@ def _audio_head():
 
 
 def _onnx_session(model):
-    """Ouvre (une seule fois) le modèle qui lit l'émotion dans la voix."""
+    """Opens (only once) the model that reads emotion in the voice."""
     global _onnx, _onnx_names
     with _onnx_lock:
         if _onnx is None:
@@ -304,7 +304,7 @@ def _onnx_session(model):
 
 
 def _onnx_labels():
-    """Liste des émotions que le modèle audio sait reconnaître."""
+    """List of emotions the audio model can recognize."""
     override = os.environ.get("EMO_AUDIO_LABELS")
     if override is not None and override.strip():
         labels = override.split(",")
@@ -318,7 +318,7 @@ def _onnx_labels():
 
 
 def softmax(logits):
-    """Transforme des scores bruts en probabilités qui s'additionnent à 1."""
+    """Turns raw scores into probabilities that add up to 1."""
     import numpy as np
     weights = np.exp(np.asarray(logits) - np.max(logits))
     index = int(np.argmax(weights))
@@ -326,7 +326,7 @@ def softmax(logits):
 
 
 def emotion_status():
-    """État observable du classifieur, sans déclencher de chargement."""
+    """Observable state of the classifier, without triggering a load."""
     import importlib.util
     model = env("EMO_AUDIO_ONNX")
     head_path = env("EMO_AUDIO_HEAD")
@@ -362,7 +362,7 @@ def emotion_status():
 
 
 def eager_load_onnx():
-    """Charge le backbone au démarrage et journalise explicitement le résultat."""
+    """Loads the backbone at startup and logs the result clearly."""
     if not env("EMO_AUDIO_ONNX"):
         return
     try:
@@ -375,7 +375,7 @@ def eager_load_onnx():
 
 
 def audio_command_vote(wav):
-    """Cherche une émotion dans une commande ou un nom de fichier, en secours."""
+    """Looks for an emotion in a command or a file name, as a fallback."""
     cmd = env("EMO_AUDIO_CMD")
     if not cmd:
         return "neutral", 0.0
@@ -401,12 +401,12 @@ def audio_command_vote(wav):
 
 def audio_vote(wav):
     # Kept as a small seam for callers and tests of the original audio hook.
-    """Donne l'émotion entendue dans un enregistrement (modèle audio, ou secours)."""
+    """Gives the emotion heard in a recording (audio model, or fallback)."""
     return onnx_audio_vote(wav)
 
 
 def log(msg):
-    """Écrit une ligne datée dans le journal du sidecar."""
+    """Writes a dated line in the sidecar log."""
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
@@ -471,7 +471,7 @@ def is_heavy(text, words=None, max_light=None):
 
 
 def _nanobot_headers():
-    """Prépare les en-têtes d'un appel à nanobot (jeton éventuel)."""
+    """Prepares the headers of a nanobot call (optional token)."""
     headers = {"Content-Type": "application/json"}
     key = env("NANOBOT_API_KEY")
     if key:
@@ -485,7 +485,7 @@ NANOBOT_ERROR_PREFIXES = ("Error calling LLM", "Error: ")
 
 
 def nanobot_error_text(text):
-    """Met une erreur de nanobot en une courte phrase lisible."""
+    """Turns a nanobot error into a short readable sentence."""
     return bool(text) and text.lstrip().startswith(NANOBOT_ERROR_PREFIXES)
 
 
@@ -553,9 +553,9 @@ def _nanobot_command(session_id, command, timeout=30):
 
 
 class Handler(BaseHTTPRequestHandler):
-    """Traite les demandes de l'application : transcrire, discuter, santé, configuration, humeur."""
+    """Handles requests from the app: transcribe, chat, health, configuration, mood."""
     def _json(self, code, payload):
-        """Envoie une réponse JSON avec le code demandé."""
+        """Sends a JSON reply with the requested code."""
         raw = json.dumps(payload).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -581,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
             return exc
 
     def _stream(self, response):
-        """Relaye une réponse au fur et à mesure (texte qui arrive petit à petit)."""
+        """Relays a reply as it arrives (text that comes in little by little)."""
         self.send_response(response.status)
         for name in ("Content-Type", "Cache-Control"):
             if response.headers.get(name):
@@ -602,7 +602,7 @@ class Handler(BaseHTTPRequestHandler):
             response.close()
 
     def _transcribe(self, body):
-        """Transcrit un fichier son et, si possible, y lit aussi l'émotion."""
+        """Transcribes a sound file and, if possible, also reads the emotion in it."""
         parts = {}
         content_type = self.headers.get("Content-Type", "")
         if not content_type.lower().startswith("multipart/form-data"):
@@ -649,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
             executor.shutdown(wait=True)
 
     def _raw(self, code, raw, content_type=None):
-        """Lit le corps de la requête tel quel."""
+        """Reads the request body as is."""
         self.send_response(code)
         self.send_header("Content-Type", content_type or "application/octet-stream")
         self.send_header("Content-Length", str(len(raw)))
@@ -704,7 +704,7 @@ class Handler(BaseHTTPRequestHandler):
             response.close()
 
     def _lemonade_chat(self, body, content_type, reason):
-        """Demande une réponse directement à Lemonade, si nanobot n'est pas utilisé."""
+        """Asks Lemonade for a reply directly, if nanobot is not used."""
         log(f"chat route=lemonade fallback reason={reason}")
         self._stream(self._proxy("/v1/chat/completions", body, content_type))
 
@@ -802,7 +802,7 @@ class Handler(BaseHTTPRequestHandler):
                         log("nanobot failed to restore fast model")
 
     def do_GET(self):
-        """Traite une demande de lecture (santé, configuration, humeur, tâches Hermes…)."""
+        """Handles a read request (health, configuration, mood, Hermes tasks, and so on)."""
         try:
             self._get()
         except Exception as exc:
@@ -811,7 +811,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": type(exc).__name__})
 
     def _get(self):
-        """Détail d'une demande GET selon le chemin demandé."""
+        """Details of a GET request according to the requested path."""
         path = self.path.split("?")[0]
         if path == "/v1/models":
             with self._proxy(path) as response:
@@ -831,7 +831,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"emotion": mood["emotion"], "intensity": round(mood["intensity"], 3)})
 
     def do_POST(self):
-        """Traite une demande d'écriture (transcription, discussion, parole…)."""
+        """Handles a write request (transcription, chat, speech, and so on)."""
         try:
             self._post()
         except Exception as exc:
@@ -840,7 +840,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": type(exc).__name__})
 
     def _post(self):
-        """Détail d'une demande POST selon le chemin demandé."""
+        """Details of a POST request according to the requested path."""
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length)
         path = self.path.split("?")[0]
@@ -902,7 +902,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def log_message(self, fmt, *args):
-        """Format du journal HTTP, un peu plus lisible que le défaut."""
+        """HTTP log format, a little more readable than the default."""
         log(f"{self.address_string()} {fmt % args}")
 
 

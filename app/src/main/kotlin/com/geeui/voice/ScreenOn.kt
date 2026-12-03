@@ -1,4 +1,4 @@
-/** Allume l'écran et ramène au premier plan l'écran du visage (RuxFace ou l'écran de l'application). */
+/** Turns the screen on and brings the face screen to the front (RuxFace or the app screen). */
 package com.geeui.voice
 
 import android.content.Context
@@ -6,12 +6,12 @@ import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
 
-/** Allume l'écran s'il était éteint, et ramène devant l'écran utile. En mode RuxFace, c'est RuxFace que l'on met devant ; sinon, l'écran de GeeUIVoice. L'extinction de l'écran sombre du robot est demandée à part. */
+/** Turns the screen on if it was off, and brings the useful screen to the front. In RuxFace mode, RuxFace is brought forward; otherwise, the GeeUIVoice screen. Turning off the robot’s dark screen is requested separately. */
 class ScreenOn(private val context: Context) {
     private var lock: PowerManager.WakeLock? = null
 
     @Suppress("DEPRECATION")
-    /** Réveille l'écran un court instant si besoin. */
+    /** Wakes the screen briefly if needed. */
     fun turnOn() {
         try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -29,7 +29,7 @@ class ScreenOn(private val context: Context) {
         bringToFront()
     }
 
-    /** Met devant l'écran du visage, et allume l'écran s'il était éteint. */
+    /** Brings the face screen to the front, and turns the screen on if it was off. */
     fun bringToFront() {
         if (RuxFaceLink.active(context)) {
             RuxFaceLink.front(context)
@@ -44,7 +44,7 @@ class ScreenOn(private val context: Context) {
         }
     }
 
-    /** Vrai si l'écran est allumé et utilisable. */
+    /** True if the screen is on and usable. */
     fun isInteractive(): Boolean = try {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         pm.isInteractive
@@ -52,7 +52,7 @@ class ScreenOn(private val context: Context) {
         false
     }
 
-    /** Relâche la demande de garder l'écran allumé. */
+    /** Releases the request to keep the screen on. */
     fun release() {
         try {
             lock?.let { if (it.isHeld) it.release() }

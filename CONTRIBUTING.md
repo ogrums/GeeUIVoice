@@ -1,11 +1,11 @@
-# Contribuer à GeeUIVoice
+# Contributing to GeeUIVoice
 
-## Commentaires (règle permanente)
+## Comments (standing rule)
 
-Toute nouvelle fonction, classe ou objet important doit avoir un commentaire en français simple, compréhensible par une personne qui ne développe pas.
+Every new function, class, or important object must have a comment in plain English that a non-developer can understand (what it does and why).
 
-- Une à trois phrases au-dessus de la fonction, en KDoc (`/** … */`) pour le Kotlin, ou en docstring (`"""…"""`) pour le Python.
-- Le commentaire dit ce que fait la fonction et, si besoin, pourquoi. Éviter le jargon inutile. Si un résultat ou un paramètre est surprenant, le dire en une phrase.
-- Chaque fichier important commence par un court commentaire d'en-tête qui rappelle son rôle.
-- On complète ou on corrige un commentaire trompeur ; on ne le supprime pas.
-- Un changement de comportement et un changement de commentaires restent des travaux distincts.
+- One to three sentences above the function, as KDoc (`/** … */`) in Kotlin or a docstring (`"""…"""`) in Python.
+- The comment says what the function does and, if needed, why. Avoid unnecessary jargon. If a result or a parameter is surprising, say so in one sentence.
+- Each important file starts with a short header comment that states its role.
+- Complete or correct a misleading comment; do not simply delete it.
+- A behaviour change and a comment change stay separate pieces of work.

@@ -1,14 +1,14 @@
-/** Ordre exact des commandes du service interne du robot : un mauvais numéro enverrait la mauvaise action. */
+/** Exact order of the robot’s internal service commands: a wrong number would send the wrong action. */
 package com.geeui.voice.bus
 
-/** Ordre des méthodes du service Letianpai du robot. Le numéro d'une commande est sa position plus un. Un catalogue plus court appellerait la mauvaise méthode, et le robot ignorerait l'ordre sans rien signaler. */
+/** Order of the robot’s Letianpai service methods. A command’s number is its position plus one. A shorter catalogue would call the wrong method, and the robot would ignore the order without reporting anything. */
 object LtpApi {
-    /** Nom officiel de l'interface du service robot. */
+    /** Official name of the robot service interface. */
     const val TOKEN = "com.renhejia.robot.letianpaiservice.ILetianpaiService"
-    /** Nom officiel de l'interface qui reçoit les événements de parole. */
+    /** Official name of the interface that receives speech events. */
     const val SPEECH_CALLBACK_TOKEN = "com.letianpai.robot.letianpaiservice.LtpSpeechCallback"
 
-    /** Liste ordonnée de toutes les commandes, à ne pas réordonner. */
+    /** Ordered list of every command; do not reorder it. */
     val methods = listOf(
         "getRobotStatus",
         "setCommand",
@@ -56,7 +56,7 @@ object LtpApi {
         "unregisterBleResponseCmdCallback",
     )
 
-    /** Renvoie le numéro à envoyer pour ce nom de commande. Une commande inconnue provoque une erreur. */
+    /** Returns the number to send for this command name. An unknown command raises an error. */
     fun code(name: String): Int {
         val index = methods.indexOf(name)
         if (index < 0) throw IllegalArgumentException(name)

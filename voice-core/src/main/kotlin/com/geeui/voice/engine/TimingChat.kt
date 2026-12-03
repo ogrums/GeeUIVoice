@@ -1,29 +1,29 @@
-/** Mesure le temps d'attente avant le premier mot d'une réponse, sans changer le reste de la discussion. */
+/** Measures the wait before the first word of a reply, without changing the rest of the chat. */
 package com.geeui.voice.engine
 
-/** Entoure une discussion pour noter l'heure du début et celle du premier mot, ainsi que la réponse brute (balises comprises). La session vocale continue de lui parler comme à une discussion normale. */
+/** Wraps a chat to record the start time and the first-word time, plus the raw reply (tags included). The voice session still talks to it like a normal chat. */
 class TimingChat(
     private val inner: Chat,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : Chat, StreamingChat {
-    /** Moment où l'appel à la discussion a commencé. */
+    /** The moment the chat call started. */
     var chatStartedAt: Long? = null
         private set
-    /** Moment où le premier mot non vide est arrivé. */
+    /** The moment the first non-empty word arrived. */
     var firstTokenAt: Long? = null
         private set
     private val rawBuf = StringBuilder()
-    /** Réponse complète telle qu'elle est arrivée, y compris les balises. */
+    /** The full reply as it arrived, including the tags. */
     val raw: String get() = rawBuf.toString()
 
-    /** Efface les horodatages et le texte brut, avant un nouveau tour. */
+    /** Clears the timestamps and the raw text, before a new turn. */
     fun reset() {
         chatStartedAt = null
         firstTokenAt = null
         rawBuf.clear()
     }
 
-    /** Délai en millisecondes entre le début de l'appel et le premier mot. */
+    /** Delay in milliseconds between the start of the call and the first word. */
     fun firstTokenMs(): Long? {
         val start = chatStartedAt ?: return null
         val first = firstTokenAt ?: return null
@@ -54,7 +54,7 @@ class TimingChat(
         }
     }
 
-    /** Note l'heure du premier morceau de texte non vide. */
+    /** Records the time of the first non-empty piece of text. */
     private fun mark(piece: String) {
         if (firstTokenAt == null && piece.isNotEmpty()) firstTokenAt = now()
     }

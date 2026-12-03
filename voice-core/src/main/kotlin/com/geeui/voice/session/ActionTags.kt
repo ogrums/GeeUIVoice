@@ -1,25 +1,25 @@
-/** Balises d'action à la fin d'une réponse ([move:forward], [light:blue]…) : les lire, les retirer du texte dit, et savoir si l'utilisateur a confirmé. */
+/** Action tags at the end of a reply ([move:forward], [light:blue], and so on): read them, remove them from the spoken text, and tell whether the user confirmed. */
 package com.geeui.voice.session
 
 import com.geeui.voice.bus.lightId
 import com.geeui.voice.skill.SkillHit
 
-/** Une action demandée à la fin d'une réponse, par exemple [move:forward] ou [light:blue]. */
+/** An action requested at the end of a reply, for example [move:forward] or [light:blue]. */
 data class RobotAction(val tag: String, val kind: String, val hit: SkillHit?, val light: Int?) {
-    /** Vrai s'il faut d'abord demander « Je peux y aller ? » (avancer ou rentrer). */
+    /** True if we must first ask “Je peux y aller ?” (walk forward or go home). */
     val needsConfirmation: Boolean get() = kind == "move" || kind == "home"
 }
 
-/** Lit les balises d'action prévues par la documentation. Une balise inconnue n'est pas une action (elle est laissée aux autres lecteurs de balises). Chaque balise reconnue est enlevée du texte lu à voix haute. */
+/** Reads the action tags described in the documentation. An unknown tag is not an action (it is left to the other tag readers). Each recognized tag is removed from the text spoken aloud. */
 object ActionTags {
-    /** Les types d'actions reconnus : bouger, volume, lumière, photo, rentrer. */
+    /** The recognized action types: move, volume, light, photo, go home. */
     val KINDS = setOf("move", "volume", "light", "photo", "home")
-    /** Motif qui trouve une balise d'action dans le texte. */
+    /** Pattern that finds an action tag in the text. */
     private val TAG = Regex("\\[(move|volume|light|photo|home)(?::([a-zA-Z]+))?]")
-    /** Noms de couleurs acceptés pour allumer l'antenne. */
+    /** Colour names accepted for turning the antenna on. */
     private val COLORS = setOf("red", "green", "blue", "orange", "white", "yellow", "purple", "cyan")
 
-    /** Traduit une balise et son argument en action concrète, ou rien si la combinaison n'est pas reconnue. */
+    /** Turns a tag and its argument into a concrete action, or nothing if the combination is not recognized. */
     fun parse(tag: String, kind: String, arg: String?): RobotAction? {
         val a = arg?.lowercase()
         return when (kind) {
@@ -44,7 +44,7 @@ object ActionTags {
         }
     }
 
-    /** Sépare le texte à dire des actions, dans l'ordre où elles apparaissent. */
+    /** Splits the text to say from the actions, in the order they appear. */
     fun split(text: String): Pair<String, List<RobotAction>> {
         val actions = mutableListOf<RobotAction>()
         val clean = TAG.replace(text) { m ->
@@ -54,9 +54,9 @@ object ActionTags {
         return clean.replace(Regex("[ \\t]{2,}"), " ").trim() to actions
     }
 
-    /** Motif qui reconnaît une confirmation (oui, vas-y, d'accord, ok…). */
+    /** Pattern that recognizes a confirmation (oui, vas-y, d'accord, ok, and so on). */
     private val YES = Regex("^\\W*(oui|ouais|vas[- ]y|d'accord|ok|okay|go|yes|allez)\\b", RegexOption.IGNORE_CASE)
 
-    /** Vrai si la phrase est une confirmation. */
+    /** True if the sentence is a confirmation. */
     fun isYes(text: String): Boolean = YES.containsMatchIn(text.replace('’', '\''))
 }

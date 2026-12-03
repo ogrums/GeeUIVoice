@@ -1,25 +1,25 @@
-/** Le « bus » du robot : commandes pour parler, bouger, changer de visage, bouger les oreilles et allumer l'antenne. */
+/** The robot “bus”: commands to speak, move, change face, move the ears, and turn on the antenna. */
 package com.geeui.voice.bus
 
 import com.geeui.voiceemo.SdkPose
 
-/** Ce que le robot sait faire sur demande (parole, mouvement, visage, oreilles, lumière). En usage réel, l'application Android envoie ces ordres au service du robot. Dans les tests, on utilise un enregistreur (RecordingBus). */
+/** What the robot can do on request (speech, motion, face, ears, light). In real use, the Android app sends these orders to the robot service. In tests, a recorder (RecordingBus) is used. */
 interface RobotBus {
-    /** Envoie une commande interne (volume, photo, redémarrage, ouvrir une appli…). */
+    /** Sends an internal command (volume, photo, restart, open an app, and so on). */
     fun speechCmd(command: String, data: String)
-    /** Fait dire un texte au robot par sa voix intégrée (pas notre synthèse habituelle). */
+    /** Has the robot say a text with its built-in voice (not our usual speech synthesis). */
     fun speakText(text: String)
-    /** Lance un mouvement du corps (avancer, geste…), avec un numéro, un nombre de pas et une vitesse. */
+    /** Starts a body motion (walk forward, a gesture, and so on), with a number, a step count, and a speed. */
     fun controlMotion(number: Int, step: Int, speed: Int)
-    /** Affiche un visage, identifié par son code (par exemple h0059). */
+    /** Shows a face, identified by its code (for example h0059). */
     fun showFace(faceId: String)
-    /** Bouge les oreilles : type de geste, pas, vitesse et angle. */
+    /** Moves the ears: gesture type, steps, speed, and angle. */
     fun ears(cmd: Int, step: Int, speedMs: Int, angle: Int)
-    /** Allume ou éteint la lumière de l'antenne, avec une couleur numérotée. */
+    /** Turns the antenna light on or off, with a numbered colour. */
     fun antennaLight(on: Boolean, color: Int)
 }
 
-/** Traduit un nom de couleur (RED, BLUE, PURPLE…) en numéro compris par le robot, ou rien si le nom est inconnu. */
+/** Turns a colour name (RED, BLUE, PURPLE, and so on) into a number the robot understands, or nothing if the name is unknown. */
 fun lightId(name: String?): Int? = when (name) {
     "RED" -> 1
     "GREEN" -> 2
@@ -43,9 +43,9 @@ fun RobotBus.applyPose(pose: SdkPose) {
     if (action != null) controlMotion(action, 1, 3)
 }
 
-/** Durée pendant laquelle la posture reste visible après la fin de la phrase, avant le retour au repos. C'est une courte queue (0,8 s), pas un maintien de 3 s. */
+/** How long the pose stays visible after the sentence ends, before returning to rest. This is a short tail (0.8 s), not a 3 s hold. */
 object PoseTiming {
-    /** Attente après la phrase avant de revenir au repos, en millisecondes (800). */
+    /** Wait after the sentence before returning to rest, in milliseconds (800). */
     const val REST_AFTER_MS = 800L
 }
 /** Motion 0 is AT+MOVEW,0 (立正). The rest face is RestFace.current (h0059, or the robot mood). Angle 0 is rewritten to 90, so the ears come back to 15. */
@@ -56,31 +56,31 @@ fun RobotBus.standAtAttention() {
     controlMotion(0, 1, 1)
 }
 
-/** Prépare le message JSON que GeeUIFace et le service de tâches acceptent pour changer de visage. */
+/** Prepares the JSON message that GeeUIFace and the task service accept to change the face. */
 fun faceCommand(id: String): String =
     """{"face":"$id","filePrefix":null,"times":null,"desc":null,"id":0,"is24HourGesture":false}"""
 
-/** Chemin de la vidéo du visage dans notre application. Ces fichiers ne sont pas visibles tels quels sur le disque du robot. */
+/** Path of the face video inside our app. These files are not visible as-is on the robot’s disk. */
 fun bundledFace(id: String) = "video/$id.mp4"
 
-/** Visage de repos par défaut (h0059). */
+/** Default rest face (h0059). */
 const val IDLE_FACE = "h0059"
 
-/** Visage d'écoute (h0347), celui de l'assistant d'origine au début d'une phrase. Il est dans l'application GeeUIFace du robot, pas dans la liste publique h0001–h0302. */
+/** Listening face (h0347), the original assistant’s face at the start of a sentence. It is in the robot’s GeeUIFace app, not in the public list h0001–h0302. */
 const val LISTEN_FACE = "h0347"
-/** Visage d'attente (h0242) pendant que la phrase part à la transcription et à la discussion. Il n'y a pas d'étape de « réflexion » séparée. */
+/** Waiting face (h0242) while the sentence is sent to transcription and chat. There is no separate “thinking” step. */
 const val BACKEND_FACE = "h0242"
-/** Autre nom de l'attente (BACKEND_FACE), pour que les réglages think_face restent valables. */
+/** Another name for the waiting face (BACKEND_FACE), so think_face settings still work. */
 const val THINK_FACE = BACKEND_FACE
-/** Visage de parole (h0292) : les yeux et une bouche qui bouge. */
+/** Speaking face (h0292): the eyes and a moving mouth. */
 const val SPEAK_FACE = "h0292"
 
-/** Numéros de visages du dialogue, réglables (écoute, attente, parole). Les valeurs par défaut sont h0347, h0242 et h0292. */
+/** Dialogue face numbers, configurable (listen, wait, speak). Defaults are h0347, h0242, and h0292. */
 object DialogueFaces {
     @Volatile var listen: String = LISTEN_FACE
     @Volatile var think: String = THINK_FACE
     @Volatile var speak: String = SPEAK_FACE
-    /** Remet les visages du dialogue et le réglage de parole à leurs valeurs par défaut. */
+    /** Resets the dialogue faces and the speaking setting to their defaults. */
     @Volatile var speakDuringTalk: Boolean = true
 
     fun reset() {
@@ -90,15 +90,15 @@ object DialogueFaces {
         speakDuringTalk = true
     }
 
-    /** Vrai si ce visage est une émotion de réponse, et non un visage de repos, d'écoute ou d'attente. */
+    /** True if this face is a reply emotion, and not a rest, listening, or waiting face. */
     fun isEmotion(pose: String): Boolean =
         pose.isNotBlank() && !RestFace.isRest(pose) && pose != listen && pose != think
 
-    /** Lit le réglage : « speak » (défaut, la bouche pendant la phrase) ou « emotion » (l'émotion pendant la phrase). */
+    /** Reads the setting: “speak” (default, the mouth during the sentence) or “emotion” (the emotion during the sentence). */
     fun parseTalkFace(raw: String?): Boolean =
         raw?.trim()?.lowercase() !in setOf("emotion", "émotion", "emo")
 
-    /** Lit un numéro de visage (h0180, H0180 ou 0180). Une valeur inconnue garde le recours fourni. */
+    /** Reads a face number (h0180, H0180, or 0180). An unknown value keeps the fallback that was provided. */
     fun parseId(raw: String?, fallback: String): String {
         val trimmed = raw?.trim()?.lowercase().orEmpty()
         if (trimmed.isEmpty()) return fallback
@@ -107,7 +107,7 @@ object DialogueFaces {
     }
 }
 
-/** Quel visage montrer à l'écran selon l'étape (écoute, attente, parole, repos) et si le robot est en train de parler. La même décision est envoyée au robot, même si notre écran n'est pas devant. Une émotion l'emporte sur la bouche si on a choisi ce mode. Après la phrase, l'émotion reste jusqu'au retour au repos. On évite un éclair du visage d'attente au moment de revenir au calme. */
+/** Which face to show on screen for the step (listen, wait, speak, rest) and whether the robot is talking. The same decision is sent to the robot, even if our screen is not in front. An emotion wins over the mouth if that mode was chosen. After the sentence, the emotion stays until the return to rest. A flash of the waiting face when coming back to calm is avoided. */
 fun dialogueFace(mode: String, playing: Boolean, pose: String): String {
     // The listen / backend clips are states, not emotions: they must not stay on while speaking.
     val emotion = DialogueFaces.isEmotion(pose)
@@ -126,47 +126,47 @@ fun dialogueFace(mode: String, playing: Boolean, pose: String): String {
     }
 }
 
-/** Vrai si on a demandé l'écran de boutons de mise au point. Sinon, le visage s'affiche en plein écran, micro ouvert. */
+/** True if the focus-mode button screen was requested. Otherwise the face is shown full screen, with the microphone open. */
 fun debugLaunch(mode: String?, debug: String? = null): Boolean {
     if (mode?.trim()?.equals("debug", ignoreCase = true) == true) return true
     val flag = debug?.trim()?.lowercase()
     return flag == "1" || flag == "true" || flag == "yes"
 }
 
-/** Faux bus pour les tests : il n'envoie rien au robot, il note simplement chaque ordre reçu. */
+/** Fake bus for tests: it sends nothing to the robot, it only records each order received. */
 class RecordingBus(private val clock: () -> Long = { System.currentTimeMillis() }) : RobotBus {
-    /** Liste des ordres reçus, sous forme de texte, pour les vérifications. */
+    /** List of orders received, as text, for checks. */
     val events = mutableListOf<String>()
-    /** Liste des visages demandés, avec le moment où ils l'ont été. */
+    /** List of faces that were requested, with the time they were requested. */
     val faces = mutableListOf<com.geeui.voice.session.FaceEvent>()
 
-    /** Envoie une commande interne (volume, photo, redémarrage, ouvrir une appli…). */
+    /** Sends an internal command (volume, photo, restart, open an app, and so on). */
     override fun speechCmd(command: String, data: String) {
         events += "speech $command $data"
     }
 
-    /** Fait dire un texte au robot par sa voix intégrée (pas notre synthèse habituelle). */
+    /** Has the robot say a text with its built-in voice (not our usual speech synthesis). */
     override fun speakText(text: String) {
         events += "tts $text"
     }
 
-    /** Lance un mouvement du corps (avancer, geste…), avec un numéro, un nombre de pas et une vitesse. */
+    /** Starts a body motion (walk forward, a gesture, and so on), with a number, a step count, and a speed. */
     override fun controlMotion(number: Int, step: Int, speed: Int) {
         events += "motion $number $step $speed"
     }
 
-    /** Affiche un visage, identifié par son code (par exemple h0059). */
+    /** Shows a face, identified by its code (for example h0059). */
     override fun showFace(faceId: String) {
         events += "face $faceId"
         faces += com.geeui.voice.session.FaceEvent(faceId, clock())
     }
 
-    /** Bouge les oreilles : type de geste, pas, vitesse et angle. */
+    /** Moves the ears: gesture type, steps, speed, and angle. */
     override fun ears(cmd: Int, step: Int, speedMs: Int, angle: Int) {
         events += "ears $cmd $step $speedMs $angle"
     }
 
-    /** Allume ou éteint la lumière de l'antenne, avec une couleur numérotée. */
+    /** Turns the antenna light on or off, with a numbered colour. */
     override fun antennaLight(on: Boolean, color: Int) {
         events += if (on) "light $color" else "light off"
     }

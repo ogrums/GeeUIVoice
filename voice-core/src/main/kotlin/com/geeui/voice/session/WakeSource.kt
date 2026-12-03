@@ -1,7 +1,7 @@
-/** Quel mot de réveil peut ouvrir une conversation : Hi RUX, Hey Dobby, ou les deux. */
+/** Which wake word can open a conversation: Hi RUX, Hey Dobby, or both. */
 package com.geeui.voice.session
 
-/** Mot de réveil autorisé sur le robot : celui d'origine (« Hi RUX »), le nôtre (« Hey Dobby »), ou les deux. */
+/** Wake word allowed on the robot: the original one (“Hi RUX”), ours (“Hey Dobby”), or both. */
 enum class WakeSource {
     /** Stock Lex « Hi RUX » only. */
     HIRUX,
@@ -15,7 +15,7 @@ fun WakeSource.usesHirux(): Boolean = this == WakeSource.HIRUX || this == WakeSo
 
 fun WakeSource.usesDobby(): Boolean = this == WakeSource.DOBBY || this == WakeSource.BOTH
 
-/** Lit le réglage (hirux, dobby, ou les deux par défaut). */
+/** Reads the setting (hirux, dobby, or both by default). */
 fun parseWakeSource(raw: String?): WakeSource = when (
     raw?.trim()?.lowercase()?.replace('_', '-')?.replace(' ', '-')
 ) {

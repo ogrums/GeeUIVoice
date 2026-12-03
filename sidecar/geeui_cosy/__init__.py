@@ -1,1 +1,1 @@
-"""Petite bibliothèque de la voix expressive CosyVoice, utilisée par le sidecar."""
+"""Small library for the CosyVoice expressive voice, used by the sidecar."""

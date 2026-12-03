@@ -1,4 +1,4 @@
-/** Lien concret avec l'application RuxFace : savoir si elle est là, changer de visage, ouvrir la bouche, la mettre devant. */
+/** Concrete link to the RuxFace app: know if it is there, change the face, open the mouth, bring it to the front. */
 package com.geeui.voice
 
 import android.content.Context
@@ -8,7 +8,7 @@ import android.util.Log
 import com.geeui.voice.bus.FaceBackend
 import com.geeui.voice.bus.RuxFaceProtocol
 
-/** Pilote RuxFace depuis GeeUIVoice. Si RuxFace n'est pas installé, tout reste comme avant (vidéos GeeUIFace). On vérifie sa présence au plus toutes les 10 secondes. */
+/** Drives RuxFace from GeeUIVoice. If RuxFace is not installed, everything stays as before (GeeUIFace videos). Its presence is checked at most every 10 seconds. */
 object RuxFaceLink {
     private const val TAG = "GeeUIVoiceRux"
 
@@ -20,7 +20,7 @@ object RuxFaceLink {
     @Volatile private var lastFaceAt = 0L
     @Volatile private var lastFrontAt = 0L
 
-    /** Vrai si le réglage choisit RuxFace et que l'application est bien installée. */
+    /** True if the setting chooses RuxFace and the app is actually installed. */
     fun active(context: Context): Boolean {
         if (backend != FaceBackend.RUXFACE) return false
         val now = SystemClock.elapsedRealtime()
@@ -38,7 +38,7 @@ object RuxFaceLink {
         return installed
     }
 
-    /** Demande à RuxFace d'afficher ce visage (et le renvoie de temps en temps, au cas où l'application aurait été relancée). */
+    /** Asks RuxFace to show this face (and sends it again from time to time, in case the app was restarted). */
     fun face(context: Context, id: String) {
         if (id.isBlank()) return
         val now = SystemClock.elapsedRealtime()
@@ -49,18 +49,18 @@ object RuxFaceLink {
         if (changed) EventLog.add("ruxface face $id")
     }
 
-    /** Envoie le volume de la voix, pour ouvrir la bouche plus ou moins. */
+    /** Sends the voice volume, to open the mouth more or less. */
     fun level(context: Context, level: Float, holdMs: Int = RuxFaceProtocol.LEVEL_HOLD_MS) {
         send(context, Intent(RuxFaceProtocol.ACTION_LEVEL).putExtra("level", level.coerceIn(0f, 1f)).putExtra("hold", holdMs))
     }
 
-    /** Envoie un réglage détaillé (yeux, bouche, une petite action). */
+    /** Sends a detailed setting (eyes, mouth, a small action). */
     fun params(context: Context, json: String) {
         send(context, Intent(RuxFaceProtocol.ACTION_PARAMS).putExtra("json", json))
         EventLog.add("ruxface params $json")
     }
 
-    /** Met RuxFace au premier plan. Au plus toutes les 4 secondes, sauf demande forcée (au démarrage). */
+    /** Brings RuxFace to the front. At most every 4 seconds, except a forced request (at startup). */
     fun front(context: Context, force: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastFrontAt < 4_000L) return
@@ -79,7 +79,7 @@ object RuxFaceLink {
         }
     }
 
-    /** Envoie un message à RuxFace. Un échec est noté, sans faire planter l'application. */
+    /** Sends a message to RuxFace. A failure is logged, without crashing the app. */
     private fun send(context: Context, intent: Intent) {
         try {
             context.sendBroadcast(intent.setPackage(RuxFaceProtocol.PACKAGE))
