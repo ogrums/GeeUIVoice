@@ -9,6 +9,10 @@ Kotlin service for the RUX robot. `com.geeui.lex` stays installed and keeps the 
 - [docs/ROADMAP.md](docs/ROADMAP.md) : la suite (humeur, vision, skills appris, maison, mode enfant/invité)
 - [tools/voicetest/README.md](tools/voicetest/README.md) : campagne de tests vocaux (hook WAV + chaîne haut-parleur/micro)
 
+## Commentaires dans le code
+
+Les fonctions et les fichiers sont commentés en français simple, pour qu'une personne qui ne développe pas puisse relire le code rapidement. Toute nouvelle fonction doit avoir un tel commentaire : voir [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Decisions
 
 | Choice | Taken |
