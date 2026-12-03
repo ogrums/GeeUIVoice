@@ -1,6 +1,7 @@
+/** Shared screen state: mode (listen, wait, speak), texts, face, and whether the microphone is open. */
 package com.geeui.voice
 
-/** Shared with the scanner view. Written from the mic thread, read on the UI thread. */
+/** Information shared with the screen. It is written from the microphone thread and read from the screen. */
 object VoiceHud {
     @Volatile var level: Float = 0f
     @Volatile var mode: String = "idle"
@@ -26,14 +27,17 @@ object VoiceHud {
     /** Every showFace of the current turn, with timestamps. Cleared at the start of a turn. */
     val faceEvents = java.util.concurrent.CopyOnWriteArrayList<com.geeui.voice.session.FaceEvent>()
 
+    /** Notes that a face was just requested, for a test report. */
     fun recordFace(id: String, atMs: Long = System.currentTimeMillis()) {
         face = id
         faceEvents += com.geeui.voice.session.FaceEvent(id, atMs)
     }
 
+    /** Clears the face history, at the start of a new turn. */
     fun clearFaceEvents() {
         faceEvents.clear()
     }
 
+    /** Face shown while the robot was speaking, from the history. */
     fun faceDuringSpeech(): String = com.geeui.voice.session.faceDuringSpeech(faceEvents)
 }

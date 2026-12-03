@@ -1,10 +1,11 @@
+/** Settings that can be changed in the menu (servers, faces, wake word, and so on). A saved value wins over the launch option. */
 package com.geeui.voice
 
 import android.content.Context
 import android.content.Intent
 import com.geeui.voiceemo.HostConfig
 
-/** What the settings menu edits. A saved value wins over the launch extra. */
+/** List of menu settings. A value already saved wins over the option passed at launch. */
 object VoiceSettings {
     private const val FILE = "geeui_voice"
     private const val SCHEMA = "faces_schema"
@@ -81,11 +82,13 @@ object VoiceSettings {
         "face_backend" to "face_backend",
     )
 
+    /** Label shown in the menu for this setting. */
     fun label(key: String): String = labels.getValue(key)
 
+    /** Name of the launch option that matches this setting. */
     fun extra(key: String): String = extras.getValue(key)
 
-    /** One-time: previous packaged defaults (h0180 / h0181) become the new ones. */
+    /** Updates old settings once (old listen or wait faces). */
     internal fun migrate(prefs: android.content.SharedPreferences) {
         if (prefs.getInt(SCHEMA, 0) >= 2) return
         val edit = prefs.edit()
@@ -95,6 +98,7 @@ object VoiceSettings {
         edit.apply()
     }
 
+    /** Computes the values actually used: first what is saved, otherwise the launch option, otherwise the default. */
     fun effective(context: Context, intent: Intent): Map<String, String> {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         migrate(prefs)
@@ -106,6 +110,7 @@ object VoiceSettings {
         }
     }
 
+    /** Saves all of the menu settings. */
     fun save(context: Context, values: Map<String, String>) {
         val edit = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         for ((key, _) in fields) edit.putString(key, values[key]?.trim().orEmpty())

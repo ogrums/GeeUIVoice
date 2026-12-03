@@ -1,23 +1,16 @@
+/** Optional rotation of calm faces at rest (off by default, because changing video can freeze the screen). */
 package com.geeui.voice.bus
 
-/**
- * Optional rest-face rotation through a calm look-around / blink set (h0135–h0175).
- *
- * **Off by default.** On this robot (RK3566), switching clips with `controlFace`
- * can crash the hardware decoder (`libomxvpu_dec.so` / `Rkvpu_Wait_ProcessPause`)
- * and freeze the screen. The setting `idle_faces=on` (or a custom list) turns
- * rotation back on, with a long interval so the previous clip can finish.
- */
+/** Can cycle calm faces at rest (h0135 to h0175). It is off by default: on this robot, changing video too often can crash the decoder and freeze the screen. Turn it back on with idle_faces=on, leaving enough time between changes. */
 object IdleFaces {
-    /** Minimum safe gap between two rest `controlFace` calls, in seconds. */
+    /** Safe minimum delay between two rest-face changes, in seconds (60). */
     const val MIN_SECONDS = 60
+    /** Maximum random delay between two faces, in seconds (120). */
     const val MAX_SECONDS = 120
+    /** Default average delay, in seconds (90). */
     const val DEFAULT_SECONDS = 90
 
-    /**
-     * Faces in h0135–h0175 that do not belong in a rest loop.
-     * Stupéfaction and wide eyes look startled; réflexion conflicts with the backend face.
-     */
+    /** Faces in the h0135–h0175 range that we do not use at rest (amazement, wide eyes, thinking). */
     val EXCLUDED = mapOf(
         "h0142" to "Stupéfaction",
         "h0148" to "Stupéfaction 2",
@@ -30,16 +23,13 @@ object IdleFaces {
         "h0172" to "Yeux écarquillés 4",
     )
 
-    /** Built-in rest rotation: the range h0135–h0175 minus [EXCLUDED]. */
+    /** Built-in list of calm faces: h0135 to h0175, minus the excluded ones. */
     val DEFAULT = (135..175).map { "h${it.toString().padStart(4, '0')}" }.filter { it !in EXCLUDED }
 
+    /** True if this face is in the built-in calm list. */
     fun isIdle(face: String): Boolean = face in DEFAULT
 
-    /**
-     * `null`/blank, `off`, `0`, `false`, `non`, `none`, or a lone `h0059` → disabled.
-     * `on`, `auto`, or `default` → the built-in list.
-     * Otherwise a comma/space-separated list of `hNNNN` (user values are kept even if excluded).
-     */
+    /** Reads the setting: empty, off, or h0059 = disabled; on/auto = built-in list; otherwise a list of hNNNN codes (even if they were excluded). */
     fun parseList(raw: String?): List<String> {
         val trimmed = raw?.trim().orEmpty()
         val key = trimmed.lowercase()
@@ -54,10 +44,7 @@ object IdleFaces {
         return ids
     }
 
-    /**
-     * Interval in milliseconds. Blank → 0, meaning [DEFAULT_SECONDS].
-     * A number ≤ 180 is seconds; above that is milliseconds. Clamped to 60 s … 180 s.
-     */
+    /** Reads the interval. Empty = default. A number up to 180 is in seconds, above that in milliseconds. Always limited to between 60 and 180 seconds. */
     fun parseInterval(raw: String?): Long {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty()) return 0L
@@ -66,6 +53,7 @@ object IdleFaces {
         return ms.coerceIn(MIN_SECONDS * 1000L, 180_000L)
     }
 
+    /** Next wait before changing face, in milliseconds. */
     fun nextDelayMs(
         configured: Long,
         random: () -> Int = { java.util.Random().nextInt(MAX_SECONDS - MIN_SECONDS + 1) },
@@ -74,7 +62,7 @@ object IdleFaces {
         return (MIN_SECONDS + random()) * 1000L
     }
 
-    /** Next face in [list], not repeating [current] when the list has at least two entries. */
+    /** Picks the next face in the list, avoiding a repeat of the current face if there are at least two. */
     fun next(current: String, list: List<String>, random: (Int) -> Int = { java.util.Random().nextInt(it) }): String {
         if (list.isEmpty()) return IDLE_FACE
         if (list.size == 1) return list[0]

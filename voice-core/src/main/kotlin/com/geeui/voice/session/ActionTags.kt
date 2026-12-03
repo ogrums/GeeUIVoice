@@ -1,23 +1,25 @@
+/** Action tags at the end of a reply ([move:forward], [light:blue], and so on): read them, remove them from the spoken text, and tell whether the user confirmed. */
 package com.geeui.voice.session
 
 import com.geeui.voice.bus.lightId
 import com.geeui.voice.skill.SkillHit
 
-/** One action tag from the end of a reply ([move:forward], [light:blue]…). */
+/** An action requested at the end of a reply, for example [move:forward] or [light:blue]. */
 data class RobotAction(val tag: String, val kind: String, val hit: SkillHit?, val light: Int?) {
-    /** Walking and going home ask « Je peux y aller ? » first. */
+    /** True if we must first ask “Je peux y aller ?” (walk forward or go home). */
     val needsConfirmation: Boolean get() = kind == "move" || kind == "home"
 }
 
-/**
- * The action tags of AGENTS.md, read in code. Unknown tags are not actions (and are left to
- * the emotion/tag parsers). Each tag is removed from the spoken text.
- */
+/** Reads the action tags described in the documentation. An unknown tag is not an action (it is left to the other tag readers). Each recognized tag is removed from the text spoken aloud. */
 object ActionTags {
+    /** The recognized action types: move, volume, light, photo, go home. */
     val KINDS = setOf("move", "volume", "light", "photo", "home")
+    /** Pattern that finds an action tag in the text. */
     private val TAG = Regex("\\[(move|volume|light|photo|home)(?::([a-zA-Z]+))?]")
+    /** Colour names accepted for turning the antenna on. */
     private val COLORS = setOf("red", "green", "blue", "orange", "white", "yellow", "purple", "cyan")
 
+    /** Turns a tag and its argument into a concrete action, or nothing if the combination is not recognized. */
     fun parse(tag: String, kind: String, arg: String?): RobotAction? {
         val a = arg?.lowercase()
         return when (kind) {
@@ -42,7 +44,7 @@ object ActionTags {
         }
     }
 
-    /** (text without action tags, actions in order). */
+    /** Splits the text to say from the actions, in the order they appear. */
     fun split(text: String): Pair<String, List<RobotAction>> {
         val actions = mutableListOf<RobotAction>()
         val clean = TAG.replace(text) { m ->
@@ -52,7 +54,9 @@ object ActionTags {
         return clean.replace(Regex("[ \\t]{2,}"), " ").trim() to actions
     }
 
+    /** Pattern that recognizes a confirmation (oui, vas-y, d'accord, ok, and so on). */
     private val YES = Regex("^\\W*(oui|ouais|vas[- ]y|d'accord|ok|okay|go|yes|allez)\\b", RegexOption.IGNORE_CASE)
 
+    /** True if the sentence is a confirmation. */
     fun isYes(text: String): Boolean = YES.containsMatchIn(text.replace('’', '\''))
 }

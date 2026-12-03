@@ -1,20 +1,20 @@
+/** Choice of voice for a line (standard or more expressive) and sending it to the matching server. */
 package com.geeui.voice.engine
 
 import com.geeui.voiceemo.TtsEngine
 import com.geeui.voiceemo.TtsRoute
 
-/** Filled by VoiceSession just before it speaks. The player reads it. */
+/** Plan filled in just before speaking, and read by the player: which engine, which emotion, which voice colouring. */
 class TtsPlan {
+    /** Engine planned for this line (Kokoro by default, or CosyVoice). */
     var engine: TtsEngine = TtsEngine.KOKORO
+    /** Emotion announced to the expressive voice (neutral, happy, and so on). */
     var emotion: String = "neutral"
-    /** Voice accent for this reply, from [com.geeui.voiceemo.EmotionProsody]. */
+    /** Voice colouring (speed, pitch, volume) planned for this line. */
     var prosody: com.geeui.voiceemo.Prosody = com.geeui.voiceemo.Prosody.NEUTRAL
 }
 
-/**
- * Speaks with CosyVoice when the plan says so. An empty clip or a failure
- * falls back to Kokoro so a missing sidecar does not drop the line.
- */
+/** Speaks with CosyVoice when the plan asks for it. If the sound is empty or it fails, it switches to Kokoro so a missing sidecar does not cut the line. */
 class PlannedTts(
     private val plan: TtsPlan,
     private val kokoro: ClipTts,
@@ -50,6 +50,7 @@ class PlannedTts(
         heard()
     }
 
+    /** Told the listener that the sound was really starting, only once. */
     private fun heard() {
         val action = audible
         audible = null
@@ -62,7 +63,7 @@ class PlannedTts(
     }
 }
 
-/** POST {base}/v1/audio/speech. [post] is the HTTP call so tests stay offline. */
+/** Sends the text to the expressive-voice server. The network call is injected so tests stay offline. */
 class CosyTts(
     private val plan: TtsPlan,
     private val post: (text: String, emotion: String) -> ByteArray,
@@ -79,11 +80,14 @@ class CosyTts(
     }
 
     companion object {
+        /** Name of the CosyVoice model in use. */
         const val MODEL = "Fun-CosyVoice3-0.5B-2512"
 
+        /** Prepares the message sent to the server (text, emotion, wav file). */
         fun body(text: String, emotion: String, model: String = MODEL): String =
             """{"model":${json(model)},"input":${json(text)},"voice":${json(emotion.ifBlank { "neutral" })},"response_format":"wav"}"""
 
+        /** Puts a text in quotes, escaping special characters, so it can be sent as JSON. */
         internal fun json(value: String): String {
             val out = StringBuilder(value.length + 2)
             out.append('"')

@@ -1,3 +1,4 @@
+/** Table of the robot’s faces (h0xxx codes) for each emotion or finer shade. */
 package com.geeui.voiceemo
 
 /**
@@ -26,6 +27,7 @@ package com.geeui.voiceemo
  * | wink     | h0036 | 单眨眼 (single wink). Was h0131 V5 (slang "awesome")      |
  */
 object FaceCodes {
+    /** The basic face for each emotion (happiness, sadness, anger, and so on). */
     val EMOTION: Map<Emotion, String> = mapOf(
         Emotion.HAPPY to "h0020",
         Emotion.SAD to "h0119",
@@ -36,7 +38,7 @@ object FaceCodes {
         Emotion.NEUTRAL to "h0059",
     )
 
-    /** Nuances finer than [Emotion]: name -> (emotion that drives voice/body, face code). */
+    /** Finer faces than the general emotion: the name (love, laugh, and so on) gives both the emotion for the voice and the face code. */
     val NUANCE: Map<String, Pair<Emotion, String>> = mapOf(
         "love" to (Emotion.HAPPY to "h0027"),
         "heart" to (Emotion.HAPPY to "h0116"),
@@ -49,5 +51,6 @@ object FaceCodes {
         "hot" to (Emotion.NEUTRAL to "h0099"),
     )
 
+    /** Returns the face code for the requested emotion. */
     fun of(emotion: Emotion): String = EMOTION.getValue(emotion)
 }

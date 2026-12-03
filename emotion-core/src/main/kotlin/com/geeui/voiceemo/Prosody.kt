@@ -1,31 +1,24 @@
+/** Voice settings (speed, pitch, volume) according to the emotion of the reply. */
 package com.geeui.voiceemo
 
-/**
- * How the TTS voice is bent for one reply.
- * [speed] and [pitch] are playback ratios (1 = unchanged), [gain] a linear volume ratio.
- */
+/** How to speak a reply: speed, pitch, and volume. The value 1 means “unchanged”. */
 data class Prosody(val speed: Float = 1f, val pitch: Float = 1f, val gain: Float = 1f) {
+    /** True if the voice is not changed at all. */
     val isNeutral: Boolean get() = speed == 1f && pitch == 1f && gain == 1f
 
     companion object {
+        /** A flat voice: everything stays at 1. */
         val NEUTRAL = Prosody()
     }
 }
 
-/**
- * Per-emotion voice accent, driven by the fused emotion of [EmotionFusion].
- *
- * The table holds the full-strength values. The real deviation from neutral is
- * scaled by how sure the fusion is: score at [FLOOR] (0.45) gives nothing,
- * score 1.0 gives the full table value, linear in between. So a doubtful emotion
- * barely changes the voice. Keep values within about ±15 %, beyond that the voice
- * sounds robotic.
- */
+/** How the voice is coloured by the chosen emotion. The change from the normal voice follows confidence: below 0.45, nothing changes. We stay around ±15%; beyond that the voice sounds fake. */
 object EmotionProsody {
-    /** Global switch. Set false to keep the voice flat whatever the emotion. */
+    /** Master switch: set it to false to keep a flat voice, whatever the emotion. */
     @Volatile
     var enabled: Boolean = true
 
+    /** Full-strength voice settings for each emotion (happiness a little faster, sadness slower and softer, and so on). */
     val TABLE: Map<Emotion, Prosody> = mapOf(
         Emotion.NEUTRAL to Prosody.NEUTRAL,
         Emotion.HAPPY to Prosody(speed = 1.08f, pitch = 1.06f, gain = 1.00f),
@@ -37,18 +30,16 @@ object EmotionProsody {
         Emotion.DISGUST to Prosody(speed = 0.95f, pitch = 0.96f, gain = 0.90f),
     )
 
-    /**
-     * Floor below which the voice stays flat. Kept at 0.45 so an audio vote that
-     * just clears the fusion threshold (0.70) still bends the voice.
-     */
+    /** Threshold below which the voice stays flat. At 0.45, a voice just sure enough to change the face also varies the tone a little. */
     const val FLOOR = 0.45
 
-    /** 0 at [FLOOR], 1 at score 1.0. */
+    /** Computes how strong the colouring is: 0 at the threshold, 1 when fully confident. */
     fun strength(score: Double): Float {
         val t = FLOOR
         return ((score - t) / (1.0 - t)).coerceIn(0.0, 1.0).toFloat()
     }
 
+    /** Returns the voice (speed, pitch, volume) to use for this emotion and this confidence. */
     fun of(emotion: Emotion, score: Double): Prosody {
         if (!enabled || emotion == Emotion.NEUTRAL) return Prosody.NEUTRAL
         val full = TABLE[emotion] ?: return Prosody.NEUTRAL

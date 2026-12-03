@@ -1,9 +1,7 @@
+/** The robot’s lasting mood: it changes slowly and falls back to neutral if nothing happens. */
 package com.geeui.voiceemo
 
-/**
- * Persistent mood. Each observation blends in. Silence pulls back to neutral.
- * [halfLifeMs] is the time for intensity to fall by half with no new affect.
- */
+/** A mood that remembers recent emotions. Each new observation blends with the previous one. With no new signal, the intensity halves about every 45 seconds, down to neutral. */
 class Mood(
     val halfLifeMs: Long = 45_000,
     private val blend: Float = 0.6f,
@@ -15,6 +13,7 @@ class Mood(
         private set
     private var updatedAt: Long = now
 
+    /** Folds in a newly observed emotion. If it is strong enough, it replaces the current mood; otherwise it only softens it. */
     fun observe(affect: Affect, now: Long) {
         decay(now)
         if (affect.confidence <= 0f) return
@@ -35,12 +34,14 @@ class Mood(
         updatedAt = now
     }
 
+    /** Returns the mood right now, after letting time soften it. */
     fun snapshot(now: Long): Affect {
         decay(now)
         updatedAt = now
         return Affect(emotion, intensity)
     }
 
+    /** Lowers the intensity as time passes. Below a low threshold, it returns to neutral. */
     private fun decay(now: Long) {
         val elapsed = (now - updatedAt).coerceAtLeast(0L)
         if (elapsed == 0L || intensity == 0f || halfLifeMs <= 0L) return
