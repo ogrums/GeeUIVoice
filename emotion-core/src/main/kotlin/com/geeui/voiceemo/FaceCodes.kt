@@ -1,31 +1,29 @@
+/** Table des visages du robot (codes h0xxx) associés à chaque émotion ou nuance. */
 package com.geeui.voiceemo
 
 /**
- * Face videos h0xxx.mp4 already on the robot (GeeUIFace app/src/main/assets/video).
- * Official names: [docs/tags/EXPRESSIONS-VISAGES.md]. Codes follow those names;
- * GestureCenter is only a hint when several clips share a meaning.
+ * Numéros des visages déjà présents sur le robot (fichiers vidéo h0xxx). Les noms officiels sont dans docs/tags/EXPRESSIONS-VISAGES.md.
  *
- * | key      | code  | official name / why                                       |
- * |----------|-------|-----------------------------------------------------------|
- * | happy    | h0020 | 快乐 (joy). h0006 大笑 is an XD (eyes as a flat X), laugh |
- * | sad      | h0119 | 哭泣 (crying). h0211 is 伤心2, unused                     |
- * | angry    | h0001 | 愤怒 (anger). h0018 is 狂怒, stronger, unused             |
- * | fear     | h0133 | 害怕 (fear). Not the music screen h0134                   |
- * | surprise | h0046 | 惊讶 (surprise). h0047 is 惊讶2                           |
- * | disgust  | h0033 | 抗拒 (refuse / reject). No 恶心/厌恶 clip; not the       |
- * |          |       | rage of h0001 nor the idle frown loop h0058 皱眉环        |
- * | neutral  | h0059 | 常规环 (idle loop). Sister loops: h0060 笑容环, h0058    |
- * | love     | h0027 | 爱心 (heart)                                               |
- * | heart    | h0116 | 比心 (finger heart)                                        |
- * | laugh    | h0006 | 大笑, eyes as a flat X (XD). User-verified. Was h0002    |
- * | cry      | h0010 | 哭泣1 (crying, variant)                                    |
- * | thinking | h0181 | 语音思考 (voice thinking)                                  |
- * | sleepy   | h0039 | 睡觉 (sleeping)                                            |
- * | cold     | h0051 | 发抖 (shivering)                                           |
- * | hot      | h0099 | 感到热 (feeling hot)                                       |
- * | wink     | h0036 | 单眨眼 (single wink). Was h0131 V5 (slang "awesome")      |
+ * | clé | code | nom officiel / pourquoi |
+ * | happy | h0020 | joie. h0006 (gros rire, yeux en X) est réservé à la nuance « laugh » |
+ * | sad | h0119 | pleurs. h0211 (tristesse 2) n'est pas utilisé |
+ * | angry | h0001 | colère. h0018 (rage) est plus fort, non utilisé |
+ * | fear | h0133 | peur. Ce n'est pas l'écran musique h0134 |
+ * | surprise | h0046 | surprise. h0047 est la variante « surprise 2 » |
+ * | disgust | h0033 | rejet. Pas de clip « dégoût » dédié ; ce n'est ni la colère h0001 ni la boucle sourcils h0058 |
+ * | neutral | h0059 | boucle de repos. Autres boucles : h0060 sourire, h0058 sourcils |
+ * | love | h0027 | cœur |
+ * | heart | h0116 | cœur avec les doigts |
+ * | laugh | h0006 | gros rire, yeux en X (vérifié). Ancien code : h0002 |
+ * | cry | h0010 | pleurs, variante |
+ * | thinking | h0181 | réflexion |
+ * | sleepy | h0039 | sommeil |
+ * | cold | h0051 | frissons |
+ * | hot | h0099 | trop chaud |
+ * | wink | h0036 | un clin d'œil. Ancien code : h0131 |
  */
 object FaceCodes {
+    /** Visage de base pour chaque émotion (joie, tristesse, colère, etc.). */
     val EMOTION: Map<Emotion, String> = mapOf(
         Emotion.HAPPY to "h0020",
         Emotion.SAD to "h0119",
@@ -36,7 +34,7 @@ object FaceCodes {
         Emotion.NEUTRAL to "h0059",
     )
 
-    /** Nuances finer than [Emotion]: name -> (emotion that drives voice/body, face code). */
+    /** Visages plus fins que l'émotion générale : le nom (love, laugh…) donne à la fois l'émotion pour la voix et le code du visage. */
     val NUANCE: Map<String, Pair<Emotion, String>> = mapOf(
         "love" to (Emotion.HAPPY to "h0027"),
         "heart" to (Emotion.HAPPY to "h0116"),
@@ -49,5 +47,6 @@ object FaceCodes {
         "hot" to (Emotion.NEUTRAL to "h0099"),
     )
 
+    /** Renvoie le code visage de l'émotion demandée. */
     fun of(emotion: Emotion): String = EMOTION.getValue(emotion)
 }

@@ -1,6 +1,7 @@
+/** Lit au début d'une réponse la balise d'émotion ([happy], sad, etc.) et la sépare du texte à dire. */
 package com.geeui.voiceemo
 
-/** French instruction for a generative model, not a change to the model itself. */
+/** Consigne donnée au modèle : commencer chaque réponse par une seule balise d'émotion. Ce n'est pas un réglage du modèle lui-même. */
 const val FRENCH_EMOTION_SYSTEM_PROMPT: String =
     "Commence toujours ta réponse par une seule balise parmi " +
         "[happy] [sad] [angry] [fear] [surprise] [disgust] [neutral] qui décrit " +
@@ -8,29 +9,25 @@ const val FRENCH_EMOTION_SYSTEM_PROMPT: String =
         "happy seulement si la réponse est vraiment joyeuse. Puis réponds " +
         "normalement sans répéter la balise."
 
-/** [face] is set for a nuance tag such as [love] or [thinking] (see [FaceCodes.NUANCE]). */
+/** Texte d'une réponse une fois la balise retirée, avec l'émotion et, parfois, un visage plus précis (amour, réflexion…). */
 data class EmotionText(val emotion: Emotion, val text: String, val face: String? = null)
 
-/**
- * Consumes streamed text, withholding a possible tag until it can be decided.
- * Finish must be called at end of stream so ordinary short text is not lost.
- *
- * A leading `[happy]` is the normal form. A bare word (`neutral Je ne peux pas…`),
- * `(neutral)` or `*neutral*` is also taken when it is the first token, followed
- * by a separator (`:`, `,` or whitespace) and more text. `Neutralement` stays.
- */
+/** Lit le texte au fur et à mesure. Il retient une éventuelle balise en tête ([happy], « sad : », etc.) jusqu'à pouvoir décider. Il faut appeler finish à la fin, sinon un court texte sans balise pourrait être perdu. « Neutralement » n'est pas pris pour une balise. */
 class EmotionTagParser {
     private var atStart = true
     private val pending = StringBuilder()
 
+    /** Ajoute un morceau de texte reçu. Renvoie l'émotion dès que la balise de tête est complète, ou un texte vide en attendant. */
     fun consume(chunk: String): EmotionText {
         if (!atStart) return EmotionText(Emotion.NEUTRAL, chunk)
         pending.append(chunk)
         return emit(finished = false)
     }
 
+    /** À appeler quand la réponse est terminée : libère le texte encore en attente, pour ne rien perdre. */
     fun finish(): EmotionText = if (!atStart) EmotionText(Emotion.NEUTRAL, "") else emit(finished = true)
 
+    /** Regarde le texte en attente et décide s'il commence par une balise, une parenthèse, une étoile, ou un mot nu. */
     private fun emit(finished: Boolean): EmotionText {
         if (pending.isEmpty()) {
             if (finished) atStart = false
@@ -51,6 +48,7 @@ class EmotionTagParser {
         }
     }
 
+    /** Traite une balise entre crochets, du type [happy]. Une balise inconnue est laissée dans le texte. */
     private fun emitBracket(s: String, open: Int, finished: Boolean): EmotionText {
         val end = s.indexOf(']', startIndex = open + 1)
         if (end >= 0) {
@@ -71,6 +69,7 @@ class EmotionTagParser {
         return EmotionText(Emotion.NEUTRAL, "")
     }
 
+    /** Traite une émotion entre parenthèses ou entre étoiles, par exemple (sad) ou *happy*. */
     private fun emitWrapped(s: String, open: Int, close: Char, finished: Boolean): EmotionText {
         val end = s.indexOf(close, startIndex = open + 1)
         if (end < 0) {
@@ -82,6 +81,7 @@ class EmotionTagParser {
         return takeEmotion(s, end + 1, Emotion.parse(raw), finished)
     }
 
+    /** Traite un mot d'émotion nu en tête, suivi d'un séparateur (deux-points, virgule ou espace), par exemple « neutral Je ne peux pas… ». */
     private fun emitBare(s: String, start: Int, finished: Boolean): EmotionText {
         var wordEnd = start
         while (wordEnd < s.length && s[wordEnd].isLetter()) wordEnd++
@@ -95,7 +95,7 @@ class EmotionTagParser {
         return takeEmotion(s, wordEnd, Emotion.parse(word), finished)
     }
 
-    /** First token is an emotion: skip `:` / `,` / whitespace and require more text. */
+    /** Une fois l'émotion reconnue, saute les séparateurs et renvoie le reste du texte. S'il n'y a rien derrière, on attend encore un peu (sauf à la fin). */
     private fun takeEmotion(s: String, from: Int, emotion: Emotion, finished: Boolean): EmotionText {
         var rest = from
         while (rest < s.length && isSeparator(s[rest])) rest++
@@ -108,6 +108,7 @@ class EmotionTagParser {
         return EmotionText(emotion, s.substring(rest))
     }
 
+    /** Aucune balise valable : on rend tout le texte tel quel, sans émotion. */
     private fun flushPlain(): EmotionText {
         val text = pending.toString()
         pending.clear()
@@ -119,6 +120,7 @@ class EmotionTagParser {
         const val MAX_TAG_LENGTH = 20
         val TAGS = setOf("happy", "sad", "angry", "fear", "surprise", "disgust", "neutral")
 
+        /** Vrai si le caractère sépare la balise du texte (deux-points, virgule ou espace). */
         fun isSeparator(c: Char): Boolean = c == ':' || c == ',' || c.isWhitespace()
     }
 }

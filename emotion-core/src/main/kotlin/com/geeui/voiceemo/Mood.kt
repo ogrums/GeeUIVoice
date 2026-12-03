@@ -1,9 +1,7 @@
+/** Humeur durable du robot : elle évolue doucement et retombe au neutre si rien ne se passe. */
 package com.geeui.voiceemo
 
-/**
- * Persistent mood. Each observation blends in. Silence pulls back to neutral.
- * [halfLifeMs] is the time for intensity to fall by half with no new affect.
- */
+/** Humeur qui se souvient des émotions récentes. Chaque nouvelle observation se mélange à la précédente. Sans nouveau signal, l'intensité diminue de moitié toutes les 45 secondes environ, jusqu'au neutre. */
 class Mood(
     val halfLifeMs: Long = 45_000,
     private val blend: Float = 0.6f,
@@ -15,6 +13,7 @@ class Mood(
         private set
     private var updatedAt: Long = now
 
+    /** Intègre une nouvelle émotion observée. Si elle est assez forte, elle remplace l'humeur actuelle ; sinon elle l'atténue simplement. */
     fun observe(affect: Affect, now: Long) {
         decay(now)
         if (affect.confidence <= 0f) return
@@ -35,12 +34,14 @@ class Mood(
         updatedAt = now
     }
 
+    /** Donne l'humeur du moment, après avoir laissé le temps l'atténuer. */
     fun snapshot(now: Long): Affect {
         decay(now)
         updatedAt = now
         return Affect(emotion, intensity)
     }
 
+    /** Fait diminuer l'intensité avec le temps écoulé. En dessous d'un faible seuil, on revient au neutre. */
     private fun decay(now: Long) {
         val elapsed = (now - updatedAt).coerceAtLeast(0L)
         if (elapsed == 0L || intensity == 0f || halfLifeMs <= 0L) return

@@ -1,13 +1,12 @@
+/** Choisit l'émotion retenue quand la voix et le texte ne sont pas d'accord. */
 package com.geeui.voiceemo
 
-/**
- * Audio and text each cast a vote. The higher confidence wins.
- * A near tie on two different labels returns neutral at low confidence,
- * so the mood does not flip on a shrug.
- */
+/** Arbitre entre l'émotion entendue dans la voix et celle lue dans le texte : la plus sûre l'emporte. */
 object Arbiter {
+    /** Écart de certitude en dessous duquel on considère que c'est un match nul (on reste neutre). */
     const val TIE = 0.15f
 
+    /** Combine le vote de la voix et celui du texte. Si les deux émotions diffèrent et sont presque à égalité, on renvoie neutre pour ne pas changer d'humeur sur un doute. */
     fun merge(audio: Affect, text: Affect): Affect {
         if (audio.confidence <= 0f) return text
         if (text.confidence <= 0f) return audio

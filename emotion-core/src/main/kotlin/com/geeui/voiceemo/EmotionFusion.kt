@@ -1,12 +1,7 @@
+/** Décide, pour une réponse, quelle émotion pilote le visage et la voix. */
 package com.geeui.voiceemo
 
-/**
- * Picks the emotion that drives the face and the voice for one reply.
- *
- * Audio above [audioThreshold] (default 0.70) wins outright: the LLM tag is ignored.
- * The tag is only used when audio is neutral or below the threshold. A non-neutral
- * result is held for [cooldownMs] so two close turns do not flip the face twice.
- */
+/** Choisit l'émotion d'une réponse. Si la voix est assez sûre (seuil 0,70), elle l'emporte et on ignore la balise du texte. Une émotion non neutre est ensuite bloquée quelques secondes pour éviter que le visage change trop souvent. */
 class EmotionFusion(
     private val clock: () -> Long = { System.currentTimeMillis() },
     val audioThreshold: Double = AUDIO_THRESHOLD,
@@ -14,6 +9,7 @@ class EmotionFusion(
 ) {
     private var lastReactionAt = 0L
 
+    /** Calcule l'émotion de ce tour à partir de la voix et, si besoin, de la balise du texte. Peut renvoyer neutre pendant le court délai d'attente après une réaction. */
     fun fuse(
         audioEmotion: Emotion,
         audioConfidence: Double,
@@ -38,16 +34,18 @@ class EmotionFusion(
         return result
     }
 
+    /** Résultat : l'émotion choisie et un score de certitude. */
     data class Result(val emotion: Emotion, val score: Double)
 
     companion object {
-        /** Audio confidence at which the microphone vote overrides the LLM tag. */
+        /** Niveau de certitude de la voix au-delà duquel on ignore la balise écrite par le modèle. */
         const val AUDIO_THRESHOLD = 0.70
-        /** Score given to a text tag when it is used (audio missing or below threshold). */
+        /** Score attribué à une balise de texte quand on s'en sert (voix absente ou trop incertaine). */
         const val TEXT_SCORE = 0.70
+        /** Durée pendant laquelle on ne change plus le visage après une émotion (4 secondes). */
         const val COOLDOWN_MS = 4_000L
 
-        /** Kept as an alias of [AUDIO_THRESHOLD] for callers that still name it THRESHOLD. */
+        /** Ancien nom de AUDIO_THRESHOLD, conservé pour le code qui l'utilise encore. */
         const val THRESHOLD = AUDIO_THRESHOLD
     }
 }

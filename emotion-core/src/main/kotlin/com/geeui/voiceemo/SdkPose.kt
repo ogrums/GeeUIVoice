@@ -1,12 +1,7 @@
+/** Posture complète du robot pour une émotion : visage, oreilles, lumière, geste et son. */
 package com.geeui.voiceemo
 
-/**
- * RobotSDK 2.5 pose. Ears are a gesture, not a servo.
- * cmd 1 and 3 are both documented as "both ears left". The demo uses 3.
- * angle is 0..90. Light names are the AAR constants, not the web page.
- * action is a number from the published 1..80 list. Null means no body move.
- * sound is a published a00xx id. Null means silence. Not robotPlayTTs.
- */
+/** Posture du robot pour une émotion : numéro de visage, mouvement des oreilles, couleur de lumière, geste du corps et son. Une lumière ou un geste vide signifie « ne rien faire ». L'angle des oreilles va de 0 à 90. */
 data class SdkPose(
     val faceId: String,
     val earCmd: Int,
@@ -18,7 +13,9 @@ data class SdkPose(
     val sound: String?,
 )
 
+/** Table qui associe chaque émotion à une posture concrète (visage, oreilles, lumière, geste, son). */
 object SdkMap {
+    /** Renvoie la posture à appliquer pour cette émotion. Au neutre, pas de lumière, pas de geste, pas de son. */
     fun pose(emotion: Emotion): SdkPose = when (emotion) {
         Emotion.HAPPY -> SdkPose(FaceCodes.of(Emotion.HAPPY), 3, 2, 250, 60, "YELLOW", 77, "a0032")
         Emotion.SAD -> SdkPose(FaceCodes.of(Emotion.SAD), 1, 1, 500, 40, "BLUE", 20, "a0086")
