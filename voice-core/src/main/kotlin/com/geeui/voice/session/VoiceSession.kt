@@ -292,6 +292,14 @@ class VoiceSession(
      * emotion tag driving face and voice, without calling the LLM or the skills.
      * Also used for the short confirmation / refusal lines of action tags.
      */
+    /** A question of ours (« comment tu t'appelles ? ») waits for its answer: the mic must stay open. */
+    fun awaitsAnswer(): Boolean = faces?.asking == true
+
+    /** The mic is open again after the question: the answer window starts now. */
+    fun answerWindowOpened() {
+        faces?.listening()
+    }
+
     fun say(text: String): String {
         state = Dialogue.Speaking
         val tags = com.geeui.voiceemo.EmotionTagParser()

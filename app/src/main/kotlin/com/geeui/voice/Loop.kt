@@ -344,6 +344,7 @@ class VoiceLoop(
         DialogueFaces.listen = listenFaceId
         DialogueFaces.think = thinkFaceId
         live.onUserText = {
+            followUpArmed = false
             VoiceHud.clearFaceEvents()
             val who = stt.lastSpeakerName
             VoiceHud.heard = if (who.isBlank()) it else "$who : $it"
@@ -559,6 +560,7 @@ class VoiceLoop(
                 ) {
                     markListenReady(" (garde-fou : micro pas prêt)")
                 }
+                if (!busy && !followUpArmed && session.awaitsAnswer()) armFollowUp()
                 if (policy.onTick(busy = busy)) {
                     if (VoiceHud.mode == "hear" && !hearSpeech) {
                         EventLog.add("hear timeout: no speech, peak=$hearPeak vad=${vadThreshold}")
@@ -974,6 +976,25 @@ class VoiceLoop(
     }
 
     @Volatile private var attentionAt = 0L
+
+    /** True once the mic has been kept open for the answer to the current question of ours. */
+    @Volatile private var followUpArmed = false
+
+    /**
+     * The robot asked something (« comment tu t'appelles ? ») and finished speaking. The mic deadline
+     * counted from the wake, so a long turn closed the mic right after the question and the answer
+     * was never heard (needed a new « Hey Dobby »). Keep the mic [ListenPolicy.DEFAULT_IDLE_MS]
+     * from now and show the listen face: it is the user's turn.
+     */
+    private fun armFollowUp() {
+        followUpArmed = true
+        policy.onTurnEnded()
+        session.answerWindowOpened()
+        hearSpeech = false
+        hearPeak = 0
+        setHudMode("hear")
+        EventLog.add("question posée : micro gardé ${policy.idleTimeoutMs} ms pour la réponse")
+    }
 
     /**
      * Wake word heard: show the « I heard you » face now; the listen face comes only once the

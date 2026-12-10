@@ -102,6 +102,68 @@ class FaceVoiceTest {
     }
 
     @Test
+    fun theMicStaysOpenForTheNameAndTheAnswerIsTheName() {
+        var t = 1_000L
+        val desk = Desk()
+        val voice = FaceVoice(desk) { t }
+        assertFalse(voice.asking)
+        voice.handle("retiens mon visage")
+        assertTrue(voice.asking, "the loop keeps the mic open while the name is awaited")
+        // Long question + answer: the window restarts when the mic reopens.
+        t += 15_000
+        voice.listening()
+        t += 15_000
+        assertTrue(voice.asking)
+        assertEquals("C'est noté, Bob. Je te reconnaîtrai.", voice.handle("Bob"))
+        assertFalse(voice.asking)
+        assertEquals(listOf("Bob"), desk.enrolled)
+    }
+
+    @Test
+    fun aBadlyHeardNameIsAskedAgainOnceThenDropped() {
+        val desk = Desk()
+        val voice = FaceVoice(desk) { 1_000L }
+        voice.handle("retiens mon visage")
+        assertEquals(FaceVoice.ASK_AGAIN, voice.handle("Tu m'en raccadais ?"))
+        assertTrue(voice.asking)
+        assertEquals(FaceVoice.NO_NAME, voice.handle("hum je ne sais pas"))
+        assertFalse(voice.asking)
+        assertTrue(desk.enrolled.isEmpty())
+        voice.handle("retiens mon visage")
+        assertEquals(FaceVoice.ASK_AGAIN, voice.handle("euh"))
+        assertEquals(FaceVoice.CANCELLED, voice.handle("annule"))
+        assertFalse(voice.asking)
+    }
+
+    @Test
+    fun theNameCanFollowThePhraseOrAnotherFacePhraseIsNotTakenForAName() {
+        val desk = Desk()
+        val voice = FaceVoice(desk) { 1_000L }
+        assertEquals("C'est noté, Bob. Je te reconnaîtrai.", voice.handle("Retiens mon visage. Bob."))
+        assertEquals("C'est noté, Léa. Je te reconnaîtrai.", voice.handle("retiens mon visage, je suis Léa"))
+        assertEquals(FaceVoice.ASK_NAME, voice.handle("retiens mon visage s'il te plaît"))
+        assertEquals(FaceVoice.UNKNOWN_FACE, voice.handle("tu me reconnais ?"))
+        assertEquals(listOf("Bob", "Léa"), desk.enrolled)
+        assertNull(FaceVoice.nameAfterEnroll("retiens mon visage merci"))
+    }
+
+    @Test
+    fun sessionKeepsAskingUntilTheNameArrives() {
+        val tts = Spoken()
+        val voice = FaceVoice(Desk())
+        val session = VoiceSession(
+            RecordingBus(), tts, FixedChat(), pause = {}, faces = voice, speaker = { "" },
+        )
+        assertFalse(session.awaitsAnswer())
+        session.onUserText("retiens mon visage")
+        assertTrue(session.awaitsAnswer())
+        session.answerWindowOpened()
+        assertTrue(session.awaitsAnswer())
+        session.onUserText("John")
+        assertFalse(session.awaitsAnswer())
+    }
+
+    @Test
     fun enrollWithoutFaceSaysSo() {
         val voice = FaceVoice(Desk(samples = 0))
         assertEquals(FaceVoice.NO_FACE, voice.handle("retiens mon visage", "John"))
