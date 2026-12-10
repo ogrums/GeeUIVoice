@@ -287,13 +287,12 @@ class ListenPolicyTest {
     }
 
     @Test
-    fun dobbyWakeAlsoTrimsPostWakeFrames() {
+    fun dobbyWakeDoesNotTrimPostWakeFrames() {
+        // No Lex beep after a local wake: every frame after the mic opens goes to the VAD.
         val p = policy(source = WakeSource.DOBBY)
         p.onCallbackAvailable(false)
         p.acceptLocalWake()
         p.beginPostWakeTrim()
-        assertTrue(p.shouldDropFrame())
-        now += ListenPolicy.POST_WAKE_TRIM_MS
         assertFalse(p.shouldDropFrame())
     }
 }

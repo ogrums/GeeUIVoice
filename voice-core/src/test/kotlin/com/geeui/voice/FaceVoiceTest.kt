@@ -169,4 +169,22 @@ class FaceVoiceTest {
         )
         assertTrue(FaceTiming(warm = true, frameMs = 30, frames = 1).summary().startsWith("temps visage : caméra déjà ouverte"))
     }
+
+    @Test
+    fun placeholderRepliesAreNeverSpokenAloud() {
+        for (raw in listOf("(empty)", " (Empty). ", "[empty]", "None", "n/a")) {
+            val tts = Spoken()
+            val session = VoiceSession(RecordingBus(), tts, object : com.geeui.voice.engine.Chat {
+                override fun reply(userText: String) = raw
+            }, pause = {})
+            session.onUserText("quelle heure est-il")
+            assertEquals(listOf(VoiceSession.NO_ANSWER), tts.lines, "reply «$raw»")
+        }
+        // A real reply that merely contains the word stays untouched.
+        val tts = Spoken()
+        VoiceSession(RecordingBus(), tts, object : com.geeui.voice.engine.Chat {
+            override fun reply(userText: String) = "Le verre est empty ? Non, il est plein."
+        }, pause = {}).onUserText("et le verre")
+        assertTrue(tts.lines.single().contains("plein"))
+    }
 }

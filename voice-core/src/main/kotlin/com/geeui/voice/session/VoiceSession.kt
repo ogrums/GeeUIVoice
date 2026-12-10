@@ -11,6 +11,7 @@ import com.geeui.voice.engine.StreamingChat
 import com.geeui.voice.engine.TextToSpeech
 import com.geeui.voice.engine.TtsPlan
 import com.geeui.voice.engine.isErrorText
+import com.geeui.voice.engine.isPlaceholderReply
 import com.geeui.voiceemo.TtsEngine
 import com.geeui.voice.skill.SkillLexicon
 import com.geeui.voice.skill.SkillRouter
@@ -159,6 +160,9 @@ class VoiceSession(
         val rawAnswer = answer.toString()
         if (isErrorText(rawAnswer)) {
             return say(LemonadeClient.SPOKEN_ERROR)
+        }
+        if (isPlaceholderReply(ActionTags.split(rawAnswer).first)) {
+            return say(NO_ANSWER)
         }
         val (withoutActions, actions) = ActionTags.split(rawAnswer)
         // Always look at a trailing emoji, even when a [happy] tag is already present.
@@ -333,6 +337,8 @@ class VoiceSession(
         /** allowed_actions kind needed to hand a task to Hermes (null list = everyone). */
         const val HERMES_KIND = "hermes"
         const val ASK = "Je peux y aller ?"
+        /** Spoken when the chat returned nothing (empty reply or an « (empty) » placeholder). */
+        const val NO_ANSWER = "Je n'ai pas de réponse, tu peux répéter ?"
         const val CANCELLED = "D'accord, je ne bouge pas."
         const val REFUSED = "Je n'ai pas le droit de faire ça pour toi."
         private val NO = Regex("^\\W*(non|nan|stop|attends|annule|pas maintenant)\\b", RegexOption.IGNORE_CASE)
