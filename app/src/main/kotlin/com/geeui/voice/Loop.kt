@@ -341,6 +341,9 @@ class VoiceLoop(
         if (ticker.isShutdown) ticker = newTicker()
         EventLog.init(appContext)
         EventLog.add("loop start hirux=${policy.hiruxEnabled} dobby=${policy.dobbyEnabled} listen=$listenFaceId backend=$thinkFaceId")
+        EventLog.add("affichage par-dessus les autres appli : " +
+            if (android.provider.Settings.canDrawOverlays(appContext)) "autorisé (le retour de RuxFace devant peut aboutir)"
+            else "non accordé (retour devant refusé par Android 11 depuis l'arrière-plan)")
         DialogueFaces.listen = listenFaceId
         DialogueFaces.think = thinkFaceId
         live.onUserText = {

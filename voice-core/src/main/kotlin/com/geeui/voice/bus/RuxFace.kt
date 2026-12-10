@@ -34,8 +34,13 @@ object RuxFaceProtocol {
     /** Level updates are sent every [LEVEL_PERIOD_MS] while speaking; each holds a bit longer. */
     const val LEVEL_PERIOD_MS = 40L
     const val LEVEL_HOLD_MS = 160
-    /** The face is sent again after this delay even if unchanged (RuxFace may have been restarted). */
-    const val RESEND_MS = 5_000L
+    /**
+     * The face is sent again after this delay even if unchanged (RuxFace may have been restarted).
+     * Every STATE re-applies the preset in RuxFace (`preset()` restarts its frame-rate ramp:
+     * 60 img/s, then 30, then 20), so a resend every 5 s made the idle face change cadence
+     * every 5 s. 30 s is enough to recover from a restart.
+     */
+    const val RESEND_MS = 30_000L
 }
 
 /**

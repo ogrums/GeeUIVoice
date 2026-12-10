@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!--
+      Prepared, NOT granted: with this permission turned on (adb shell appops set com.geeui.voice
+      SYSTEM_ALERT_WINDOW allow), Android 11 lets the service bring RuxFace back in front after
+      Lex's screen or the clock covered it (otherwise « Abort background activity starts »).
+      Without the grant nothing changes: RuxFaceLink.front() is the same call as before.
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:icon="@mipmap/ic_launcher"
