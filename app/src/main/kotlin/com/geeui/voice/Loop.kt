@@ -363,6 +363,7 @@ class VoiceLoop(
         live.onListen = {
             if (!hearSpeech) EventLog.add("speech start peak=$hearPeak")
             hearSpeech = true
+            com.geeui.voice.bus.DialogueFaces.awaitingMic = false
             setHudMode("hear")
         }
         live.onThink = { setHudMode("think") }
@@ -490,7 +491,10 @@ class VoiceLoop(
                             VoiceHud.level = levelOf(buf)
                             val r = (VoiceHud.level * 4000f).toInt()
                             if (r > hearPeak) hearPeak = r
-                            if (!policy.shouldDropFrame()) live.onFrame(buf.copyOf())
+                            if (!policy.shouldDropFrame()) {
+                                markListenReady()
+                                live.onFrame(buf.copyOf())
+                            }
                         }
                     }
                 } finally {
@@ -550,6 +554,11 @@ class VoiceLoop(
                 if (!running.get()) return@execute
                 val busy = wavTestBusy.get() || VoiceHud.playing ||
                     session.state != com.geeui.voice.session.Dialogue.Idle
+                if (com.geeui.voice.bus.DialogueFaces.awaitingMic &&
+                    System.currentTimeMillis() - attentionAt > ATTENTION_MAX_MS
+                ) {
+                    markListenReady(" (garde-fou : micro pas prêt)")
+                }
                 if (policy.onTick(busy = busy)) {
                     if (VoiceHud.mode == "hear" && !hearSpeech) {
                         EventLog.add("hear timeout: no speech, peak=$hearPeak vad=${vadThreshold}")
@@ -621,6 +630,7 @@ class VoiceLoop(
         }
         VoiceHud.line = "Hi RUX"
         lookForFace()
+        beginAttention()
         setHudMode("hear")
         screenOn.turnOn()
         (bus as? AidlBus)?.exitDarkScreen()
@@ -668,8 +678,11 @@ class VoiceLoop(
             hearPeak = 0
             hearSpeech = false
         }
+        if (mode != "hear") com.geeui.voice.bus.DialogueFaces.awaitingMic = false
         val face = when (mode) {
-            "hear" -> listenFaceId
+            "hear" -> if (com.geeui.voice.bus.DialogueFaces.awaitingMic) {
+                com.geeui.voice.bus.DialogueFaces.attention
+            } else listenFaceId
             "think" -> thinkFaceId
             "idle" -> com.geeui.voice.bus.RestFace.current
             else -> null
@@ -714,6 +727,8 @@ class VoiceLoop(
     }
 
     private var lastFrontAt = 0L
+    /** RuxFace backend: extra front() calls in the current turn (reset when the robot is idle). */
+    private var ruxFrontsThisTurn = 0
 
     /**
      * During one of our turns, put VoiceActivity back on top if something
@@ -723,9 +738,18 @@ class VoiceLoop(
      */
     private fun keepHudInFront(now: Long = System.currentTimeMillis()) {
         if (!running.get() || VoiceHud.visible) return
+        if (VoiceHud.mode == "idle" && !VoiceHud.playing) ruxFrontsThisTurn = 0
         val inTurn = VoiceHud.mode in setOf("hear", "think", "talk") || VoiceHud.playing
         if (!inTurn) return
         if (now - lastFrontAt < 1_500L) return
+        if (RuxFaceLink.active(appContext)) {
+            // RuxFace is the face, not a hidden VoiceActivity: « not visible » is normal. Every
+            // front() re-sends the preset and restarted its animation every 4-5 s during a turn.
+            // The wake already brings it up (ScreenOn.turnOn); one more try per turn, for when
+            // Lex opens its own screen just after the wake.
+            if (ruxFrontsThisTurn >= 1 || now - attentionAt < 2_500L) return
+            ruxFrontsThisTurn++
+        }
         lastFrontAt = now
         EventLog.add("hud covered during ${VoiceHud.mode}: bring to front")
         screenOn.bringToFront()
@@ -942,10 +966,31 @@ class VoiceLoop(
         localWake = true
         VoiceHud.line = "Hey Dobby"
         lookForFace()
+        beginAttention()
         setHudMode("hear")
         screenOn.turnOn()
         (bus as? AidlBus)?.exitDarkScreen()
         applyMic()
+    }
+
+    @Volatile private var attentionAt = 0L
+
+    /**
+     * Wake word heard: show the « I heard you » face now; the listen face comes only once the
+     * recorder delivers audio ([markListenReady]). Nothing to wait for if the mic is already open.
+     */
+    private fun beginAttention() {
+        attentionAt = System.currentTimeMillis()
+        com.geeui.voice.bus.DialogueFaces.awaitingMic = !VoiceHud.mic
+    }
+
+    /** First frame really sent to the VAD (after the post-wake trim): switch to the listen face. */
+    private fun markListenReady(reason: String = "") {
+        if (!com.geeui.voice.bus.DialogueFaces.awaitingMic) return
+        com.geeui.voice.bus.DialogueFaces.awaitingMic = false
+        val since = if (attentionAt > 0L) System.currentTimeMillis() - attentionAt else -1L
+        EventLog.add("écoute prête +$since ms après le réveil$reason")
+        if (VoiceHud.mode == "hear") setHudMode("hear")
     }
 
     /** Wake accepted: one look at the camera in the background (face recognition on). */
@@ -1160,6 +1205,8 @@ class VoiceLoop(
         private const val DOBBY_GATE_RMS = 50L
         /** Silent frames still fed to Vosk after speech (5 × 100 ms), then the phrase is flushed. */
         private const val DOBBY_HANG_FRAMES = 5
+        /** Longest wait for the recorder before the listen face shows anyway. */
+        private const val ATTENTION_MAX_MS = 3_000L
         private const val PENDING_MISSING_BACKOFF_MS = 10 * 60_000L
         /** Antenna colour while a Hermes result waits (PURPLE). */
         private val HERMES_LIGHT = com.geeui.voice.bus.lightId("PURPLE") ?: 7

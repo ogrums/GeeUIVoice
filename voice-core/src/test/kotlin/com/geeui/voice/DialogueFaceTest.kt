@@ -1,5 +1,6 @@
 package com.geeui.voice
 
+import com.geeui.voice.bus.ATTENTION_FACE
 import com.geeui.voice.bus.IDLE_FACE
 import com.geeui.voice.bus.LISTEN_FACE
 import com.geeui.voice.bus.SPEAK_FACE
@@ -8,6 +9,8 @@ import com.geeui.voice.bus.DialogueFaces
 import com.geeui.voice.bus.dialogueFace
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 
 class DialogueFaceTest {
     @Test
@@ -103,5 +106,27 @@ class DialogueFaceTest {
         } finally {
             DialogueFaces.reset()
         }
+    }
+
+    @Test
+    fun wakeShowsTheAttentionFaceUntilTheMicReallyCaptures() {
+        DialogueFaces.reset()
+        DialogueFaces.awaitingMic = true
+        try {
+            assertEquals(ATTENTION_FACE, dialogueFace("hear", false, IDLE_FACE))
+            assertNotEquals(LISTEN_FACE, ATTENTION_FACE)
+            // Other states are not affected by the wait.
+            assertEquals(THINK_FACE, dialogueFace("think", false, IDLE_FACE))
+            assertEquals(SPEAK_FACE, dialogueFace("talk", true, IDLE_FACE))
+            DialogueFaces.awaitingMic = false
+            assertEquals(LISTEN_FACE, dialogueFace("hear", false, ATTENTION_FACE))
+        } finally {
+            DialogueFaces.reset()
+        }
+    }
+
+    @Test
+    fun attentionFaceIsAStateNotAnAnswerEmotion() {
+        assertFalse(DialogueFaces.isEmotion(ATTENTION_FACE))
     }
 }
