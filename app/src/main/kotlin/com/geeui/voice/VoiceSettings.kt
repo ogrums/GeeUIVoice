@@ -101,13 +101,46 @@ object VoiceSettings {
         edit.apply()
     }
 
+    /** Saved with the menu or from a launch extra, so face recognition survives a restart. */
+    private val FACE_KEYS = setOf("face_recog", "face_threshold")
+
+    fun isOn(value: String): Boolean = value.trim().lowercase() in setOf("1", "true", "oui", "on")
+
+    /**
+     * face_recog and face_threshold for the service: a launch extra wins and is saved,
+     * otherwise the saved value, otherwise off / default threshold.
+     */
+    fun face(context: Context, intent: Intent?): Pair<String, String> {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        saveFaceExtras(prefs, intent)
+        return (prefs.getString("face_recog", null)?.trim()?.takeIf { it.isNotEmpty() } ?: "off") to
+            (prefs.getString("face_threshold", null)?.trim().orEmpty())
+    }
+
+    private fun saveFaceExtras(prefs: android.content.SharedPreferences, intent: Intent?) {
+        if (intent == null) return
+        val edit = prefs.edit()
+        var changed = false
+        for (key in FACE_KEYS) {
+            val value = intent.getStringExtra(extra(key))?.trim() ?: continue
+            if (key == "face_recog" && value.isEmpty()) continue
+            if (prefs.getString(key, null) != value) {
+                edit.putString(key, value)
+                changed = true
+            }
+        }
+        if (changed) edit.apply()
+    }
+
     fun effective(context: Context, intent: Intent): Map<String, String> {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         migrate(prefs)
+        saveFaceExtras(prefs, intent)
         return fields.associate { (key, fallback) ->
             val saved = prefs.getString(key, null)?.trim()?.takeIf { it.isNotEmpty() }
             val fromIntent = intent.getStringExtra(extra(key))?.trim()?.takeIf { it.isNotEmpty() }
-            val raw = saved ?: fromIntent ?: fallback
+            // Face keys: an explicit launch extra wins and is saved (kept after a restart).
+            val raw = if (key in FACE_KEYS && fromIntent != null) fromIntent else saved ?: fromIntent ?: fallback
             key to if (key == "lemonade" || key == "sidecar" || key == "phonon") raw.trimEnd('/') else raw
         }
     }

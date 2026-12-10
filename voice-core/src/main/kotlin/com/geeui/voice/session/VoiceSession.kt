@@ -52,6 +52,10 @@ class VoiceSession(
      * just before the turn is handled, so it never talks over the question. Null = none.
      */
     private val greeting: () -> String? = { null },
+    /** « retiens mon visage », « oublie mon visage », « tu me reconnais ? ». Null = face recognition off. */
+    private val faces: com.geeui.voice.face.FaceVoice? = null,
+    /** Name from the sidecar voice recognition for this turn ("" = unknown). */
+    private val speaker: () -> String = { "" },
 ) {
     private val skills = SkillRouter(bus, charging)
     /** Walk or go home, waiting for « oui ». */
@@ -96,6 +100,12 @@ class VoiceSession(
                 return ""
             }
         }
+        val faceLine = try {
+            faces?.handle(text, speaker()) { say(it) }
+        } catch (_: Exception) {
+            null
+        }
+        if (faceLine != null) return say(faceLine)
         val hit = SkillLexicon.match(text)
         if (hit != null && !allowed(kindOf(hit.id))) {
             say(REFUSED)

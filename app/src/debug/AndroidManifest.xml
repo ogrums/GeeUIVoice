@@ -13,7 +13,7 @@
         <service
             android:name=".VoiceService"
             android:exported="true"
-            android:foregroundServiceType="microphone"
+            android:foregroundServiceType="microphone|camera"
             tools:node="merge"
             tools:replace="android:exported" />
         <receiver

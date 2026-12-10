@@ -759,6 +759,14 @@ class VoiceActivity : Activity() {
         super.onResume()
         VoiceHud.visible = true
         EventLog.add("hud front mode=${VoiceHud.mode}")
+        // While visible: lets Android 11 grant camera + mic to the running foreground service.
+        if (VoiceHud.running) {
+            try {
+                startForegroundService(Intent(this, VoiceService::class.java).setAction(VoiceService.ACTION_REFRESH))
+            } catch (e: Exception) {
+                android.util.Log.w("GeeUIVoice", "refresh service: ${e.message}")
+            }
+        }
     }
 
     override fun onPause() {

@@ -1,9 +1,8 @@
 package com.geeui.voice.face
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import com.geeui.voice.RobotCamera
+import android.os.SystemClock
+import android.util.Log
 import java.io.Closeable
 import java.io.File
 import java.util.concurrent.ExecutorService
@@ -18,6 +17,9 @@ data class FaceResult(
     val faces: Int,
     val ms: Long,
     val error: String = "",
+    val timing: FaceTiming? = null,
+    /** When the look ended ([System.currentTimeMillis]). */
+    val at: Long = 0L,
 ) {
     fun summary(): String = when {
         error.isNotEmpty() -> "visage : $error"
@@ -35,7 +37,7 @@ data class FaceResult(
 class FaceRecognizer(
     private val context: Context,
     threshold: Float = FaceStore.DEFAULT_THRESHOLD,
-    private val camera: RobotCamera = RobotCamera(context, maxWidth = 640, warmupFrames = 4, timeoutMs = 3_000),
+    private val camera: FaceCamera = FaceCamera(context),
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : Closeable {
     val store = FaceStore(threshold)
@@ -49,7 +51,11 @@ class FaceRecognizer(
     private val gallery: File get() = File(File(context.filesDir, "face"), "gallery.tsv")
 
     init {
-        worker.execute { loadGallery() }
+        // Models loaded at start (≈ 0.1 s on the NPU) so the first wake only waits for the camera.
+        worker.execute {
+            loadGallery()
+            engineOrNull()
+        }
     }
 
     /** Wake word accepted: look once in the background. Skipped while a previous look runs. */
@@ -68,23 +74,44 @@ class FaceRecognizer(
     }
 
     /** Takes [shots] photos and adds the largest face of each to [name]. Blocks (call off the main thread). */
-    fun enroll(name: String, shots: Int = 3): String = worker.submit<String> {
+    fun enroll(name: String, shots: Int = 3): String {
         val clean = FaceStore.clean(name)
-        if (clean.isEmpty()) return@submit "nom vide"
+        if (clean.isEmpty()) return "nom vide"
+        val (added, last) = enrollSamples(clean, shots)
+        return if (added == 0) "aucun visage enregistré ($last)" else "$clean : $added échantillon(s), ${store.count(clean)} au total"
+    }
+
+    /** Samples added for [name] (0 = no usable face) and the last error. The camera stays open between shots. */
+    fun enrollSamples(name: String, shots: Int = 3): Pair<Int, String> = worker.submit<Pair<Int, String>> {
+        val clean = FaceStore.clean(name)
+        if (clean.isEmpty()) return@submit 0 to "nom vide"
         var added = 0
         var last = ""
-        repeat(shots) {
-            val (emb, err) = embedLargest()
-            if (emb != null) {
-                store.enroll(clean, emb)
+        repeat(shots) { i ->
+            if (i > 0) SystemClock.sleep(SHOT_GAP_MS)
+            val look = embedLargest()
+            if (look.embedding != null) {
+                store.enroll(clean, look.embedding)
                 added++
             } else {
-                last = err
+                last = look.error
             }
+            look.timing?.let { Log.i(TAG, "enrôlement $clean ${i + 1}/$shots : ${it.summary()}") }
         }
         if (added > 0) saveGallery()
-        if (added == 0) "aucun visage enregistré ($last)" else "$clean : $added échantillon(s), ${store.count(clean)} au total"
+        added to last
     }.get(30, TimeUnit.SECONDS)
+
+    /** Name recognized at the last wake if it ended less than [maxAgeMs] ago; waits for a look in progress. */
+    fun recent(maxAgeMs: Long = 30_000L, waitMs: Long = 3_500L): String? {
+        val until = SystemClock.elapsedRealtime() + waitMs
+        while (busy.get() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
+        val last = lastResult ?: return null
+        return last.name?.takeIf { now() - last.at <= maxAgeMs }
+    }
+
+    /** One look now, on the face worker (blocks). */
+    fun lookNow(): FaceResult = worker.submit<FaceResult> { recognizeOnce() }.get(15, TimeUnit.SECONDS)
 
     fun forget(name: String): Boolean = worker.submit<Boolean> {
         val gone = store.forget(name)
@@ -93,27 +120,42 @@ class FaceRecognizer(
     }.get(5, TimeUnit.SECONDS)
 
     fun recognizeOnce(): FaceResult {
-        val start = now()
-        val (emb, err, faces) = embedLargestWithCount()
-        val ms = now() - start
-        if (emb == null) return FaceResult(null, 0f, faces, ms, if (faces == 0 && err == NO_FACE) "" else err)
+        val look = embedLargest()
+        val end = now()
+        look.timing?.let { Log.i(TAG, it.summary()) }
+        val emb = look.embedding
+            ?: return FaceResult(null, 0f, look.faces, look.ms, if (look.faces == 0 && look.error == NO_FACE) "" else look.error, look.timing, end)
         val match = store.match(emb)
-        return FaceResult(match.name, match.score, faces, ms)
+        return FaceResult(match.name, match.score, look.faces, look.ms, timing = look.timing, at = end)
     }
 
-    private fun embedLargest(): Pair<FloatArray?, String> {
-        val (emb, err, _) = embedLargestWithCount()
-        return emb to err
-    }
+    private class Look(
+        val embedding: FloatArray?,
+        val error: String,
+        val faces: Int,
+        val ms: Long,
+        val timing: FaceTiming?,
+    )
 
-    private fun embedLargestWithCount(): Triple<FloatArray?, String, Int> {
-        val eng = engineOrNull() ?: return Triple(null, loadError, 0)
-        val jpeg = camera.snapshot() ?: return Triple(null, "caméra : ${camera.lastError}", 0)
-        val bitmap: Bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return Triple(null, "photo illisible", 0)
+    private fun embedLargest(): Look {
+        val start = SystemClock.elapsedRealtime()
+        val eng = engineOrNull() ?: return Look(null, loadError, 0, 0, null)
+        val frame = camera.grab()
+            ?: return Look(null, "caméra : ${camera.lastError}", 0, SystemClock.elapsedRealtime() - start, null)
+        val bitmap = frame.bitmap
         try {
+            val t0 = SystemClock.elapsedRealtime()
             val faces = eng.detect(bitmap).filter { it.w >= MIN_FACE_PX && it.h >= MIN_FACE_PX }
-            val face = faces.maxByOrNull { it.area } ?: return Triple(null, NO_FACE, 0)
-            return Triple(eng.embed(bitmap, face), "", faces.size)
+            val t1 = SystemClock.elapsedRealtime()
+            val face = faces.maxByOrNull { it.area }
+            if (face == null) {
+                val timing = frame.timing.copy(detectMs = t1 - t0, totalMs = t1 - start)
+                return Look(null, NO_FACE, 0, t1 - start, timing)
+            }
+            val emb = eng.embed(bitmap, face)
+            val t2 = SystemClock.elapsedRealtime()
+            val timing = frame.timing.copy(detectMs = t1 - t0, embedMs = t2 - t1, totalMs = t2 - start)
+            return Look(emb, "", faces.size, t2 - start, timing)
         } finally {
             bitmap.recycle()
         }
@@ -151,6 +193,7 @@ class FaceRecognizer(
     }
 
     override fun close() {
+        camera.close()
         worker.shutdownNow()
         try {
             worker.awaitTermination(2, TimeUnit.SECONDS)
@@ -161,7 +204,10 @@ class FaceRecognizer(
     }
 
     companion object {
+        private const val TAG = "GeeUIVoiceTest"
         private const val NO_FACE = "aucun visage"
+        /** Between enrollment shots: a slightly different pose each time. */
+        const val SHOT_GAP_MS = 300L
         /** Below this, at 640 px wide, SFace embeddings are too blurry to trust. */
         const val MIN_FACE_PX = 40f
     }

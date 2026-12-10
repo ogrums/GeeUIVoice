@@ -76,7 +76,7 @@ These `adb shell am` commands (and the `am broadcast` hooks in `tools/voicetest`
 
 ### Reconnaissance des visages (option, coupée par défaut)
 
-`-e face_recog on` (ou le menu) : au mot de réveil accepté (« Hi RUX » ou « Hey Dobby »), l'app prend **une** photo, trouve le visage (YuNet 320 int8) et calcule son empreinte (SFace int8) sur le NPU du robot, puis la compare aux personnes connues. Si c'est quelqu'un de connu, RUX dit « Bonjour John ! » juste avant de répondre (une fois par personne toutes les 30 min). Rien ne sort du robot, aucune image n'est gardée ni affichée : seules les empreintes (128 nombres par échantillon) sont dans les fichiers privés de l'app. Détails : [docs/VISAGES-RECONNAISSANCE.md](docs/VISAGES-RECONNAISSANCE.md).
+`-e face_recog on` (ou le menu) : au mot de réveil accepté (« Hi RUX » ou « Hey Dobby »), l'app prend **une** photo, trouve le visage (YuNet 320 int8) et calcule son empreinte (SFace int8) sur le NPU du robot, puis la compare aux personnes connues. Si c'est quelqu'un de connu, RUX dit « Bonjour John ! » juste avant de répondre (une fois par personne toutes les 30 min). Rien ne sort du robot, aucune image n'est gardée ni affichée : seules les empreintes (128 nombres par échantillon) sont dans les fichiers privés de l'app. À la voix : « retiens mon visage », « oublie mon visage », « tu me reconnais ? ». Lancer par l'écran (`am start -n com.geeui.voice/.VoiceActivity -e face_recog on`) : Android 11 refuse la caméra à un service lancé en arrière-plan. L'option est gardée après un redémarrage. Détails : [docs/VISAGES-RECONNAISSANCE.md](docs/VISAGES-RECONNAISSANCE.md).
 
 ### Tâches confiées à Hermes
 

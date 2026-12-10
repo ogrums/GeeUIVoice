@@ -34,8 +34,14 @@ class RobotCamera(
     @Volatile var lastError: String = ""
         private set
 
-    /** One camera user at a time in this app (vision photo and face look at wake). */
-    fun snapshot(): ByteArray? = synchronized(LOCK) { snapshotLocked() }
+    /**
+     * One camera user at a time in this app (vision photo and face look at wake). A face
+     * session still open from the wake is closed first.
+     */
+    fun snapshot(): ByteArray? = synchronized(CameraLock) {
+        com.geeui.voice.face.FaceCamera.releaseActive()
+        snapshotLocked()
+    }
 
     private fun snapshotLocked(): ByteArray? {
         lastError = ""
@@ -148,8 +154,7 @@ class RobotCamera(
         val sizes = map?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
         return pickJpegSize(sizes.map { it.width to it.height }, maxWidth)?.let { Size(it.first, it.second) }
     }
-
-    companion object {
-        private val LOCK = Any()
-    }
 }
+
+/** Held while this app opens or uses the camera (vision photo, face session). */
+internal object CameraLock

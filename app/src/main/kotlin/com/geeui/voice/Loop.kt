@@ -147,6 +147,21 @@ class VoiceLoop(
                 java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
             )
         },
+        faces = faces?.let { rec ->
+            com.geeui.voice.face.FaceVoice(object : com.geeui.voice.face.FaceDesk {
+                override fun recent(): String? = rec.recent()
+                override fun whoIsThere(): String? = rec.lookNow().also { EventLog.add(it.summary()) }.name
+                override fun enroll(name: String): Int {
+                    val (added, err) = rec.enrollSamples(name)
+                    EventLog.add("visage : enrôlement $name $added échantillon(s)" + if (err.isNotEmpty()) " ($err)" else "")
+                    return added
+                }
+                override fun forget(name: String): Boolean = rec.forget(name).also {
+                    EventLog.add("visage : $name oublié=$it")
+                }
+            })
+        },
+        speaker = { stt.lastSpeakerName },
         sidecarOkAt = {
             val now = System.currentTimeMillis()
             if (sidecar.isNotBlank() && now - sidecarOk.get() > 5_000L) pingSidecar(sidecar)
@@ -938,6 +953,7 @@ class VoiceLoop(
         val recognizer = faces ?: return
         recognizer.onWake { result ->
             EventLog.add(result.summary())
+            result.timing?.let { EventLog.add(it.summary()) }
             VoiceHud.diag = result.summary()
         }
     }
@@ -956,7 +972,7 @@ class VoiceLoop(
         ?: "reconnaissance des visages désactivée (face_recog=off)"
 
     /** adb (debug APK): one recognition now, as at wake time, without the greeting. */
-    fun debugFaceLook(): String = faces?.recognizeOnce()?.summary()
+    fun debugFaceLook(): String = faces?.lookNow()?.let { r -> r.summary() + (r.timing?.let { " ; " + it.summary() } ?: "") }
         ?: "reconnaissance des visages désactivée (face_recog=off)"
 
     private fun resumeLexIfPaused() {
