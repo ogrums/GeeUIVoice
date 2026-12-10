@@ -22,6 +22,8 @@ data class FaceTiming(
     /** Alignment + SFace on the NPU. */
     val embedMs: Long = -1,
     val totalMs: Long = -1,
+    /** Frame statistics and best raw detector score, to tell a dark / broken frame from « nobody ». */
+    val diag: String = "",
 ) {
     fun summary(): String {
         val parts = mutableListOf<String>()
@@ -33,6 +35,7 @@ data class FaceTiming(
         if (detectMs >= 0) parts += "détection ${ms(detectMs)}"
         if (embedMs >= 0) parts += "empreinte ${ms(embedMs)}"
         if (totalMs >= 0) parts += "total ${ms(totalMs)}"
+        if (diag.isNotEmpty()) parts += diag
         return "temps visage : " + parts.joinToString(", ")
     }
 

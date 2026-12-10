@@ -41,7 +41,7 @@ class FaceCamera(
     private val warmMs: Long = 4_000,
     private val timeoutMs: Long = 3_000,
 ) : Closeable {
-    class Frame(val bitmap: Bitmap, val timing: FaceTiming)
+    class Frame(val bitmap: Bitmap, val timing: FaceTiming, val stats: String = "")
 
     @Volatile var lastError: String = ""
         private set
@@ -54,6 +54,7 @@ class FaceCamera(
     private var reader: ImageReader? = null
     private var closeTask: ScheduledFuture<*>? = null
     private var generation = 0
+    private var aeBoost: Int? = null
 
     // Written on the camera thread, read under [armLock].
     private val armLock = Object()
@@ -100,6 +101,7 @@ class FaceCamera(
             armFrames = 0
             firstAt = 0L
             armMin = if (warm) 1 else MIN_FRAMES
+            prevLuma = -100
             armedAt = askedAt
             armed = latch
         }
@@ -130,6 +132,11 @@ class FaceCamera(
             return null
         }
         val end = SystemClock.elapsedRealtime()
+        val stats = try {
+            Yuv.stats(planes.w, planes.h, planes.y, planes.yRow, planes.u, planes.v) + " ${planes.w}x${planes.h} uv=${planes.uvPixel}/${planes.uvRow} ae=$aeState"
+        } catch (_: Exception) {
+            ""
+        }
         return Frame(
             bitmap,
             FaceTiming(
@@ -142,6 +149,7 @@ class FaceCamera(
                 convertMs = end - convertStart,
                 totalMs = end - start,
             ),
+            stats,
         )
     }
 
@@ -189,6 +197,15 @@ class FaceCamera(
             lastError = "pas de YUV"
             return null
         }
+        aeBoost = try {
+            // A dim room gives a face too dark for the detector: ask for +2 EV (as far as the camera allows).
+            val ch = manager.getCameraCharacteristics(id)
+            val range = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+            val step = ch.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0f
+            if (range == null || step <= 0f) null else minOf(range.upper, Math.round(AE_BOOST_EV / step))
+        } catch (_: Exception) {
+            null
+        }
         val t = HandlerThread("rux-face-camera").apply { start() }
         val h = Handler(t.looper)
         thread = t
@@ -214,6 +231,7 @@ class FaceCamera(
                                         addTarget(r.surface)
                                         set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                                         set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                                        aeBoost?.let { set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, it) }
                                     }.build()
                                     s.setRepeatingRequest(request, object : CameraCaptureSession.CaptureCallback() {
                                         override fun onCaptureCompleted(
@@ -296,9 +314,18 @@ class FaceCamera(
                 armFrames++
                 if (firstAt == 0L) firstAt = SystemClock.elapsedRealtime()
                 val ae = aeState
-                val settled = ae == null || ae == CaptureResult.CONTROL_AE_STATE_CONVERGED ||
+                // Auto-exposure has converged (never assume it has before the first result arrives).
+                val settled = ae == CaptureResult.CONTROL_AE_STATE_CONVERGED ||
                     ae == CaptureResult.CONTROL_AE_STATE_LOCKED || ae == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED
-                if (armFrames < armMin || (!settled && armFrames < MAX_FRAMES)) return
+                val luma = lumaOf(image)
+                lastLuma = luma
+                // Keep a frame once exposure is settled and it is not nearly black; give up waiting after MAX_FRAMES.
+                // The camera often reports "searching" for 10 frames while the picture no longer changes:
+                // a steady, not-black picture after a few frames is as good.
+                val steady = armFrames >= STEADY_FRAMES && luma >= MIN_LUMA && kotlin.math.abs(luma - prevLuma) <= 3
+                prevLuma = luma
+                val good = (settled && luma >= MIN_LUMA) || steady
+                if (armFrames < armMin || (!good && armFrames < MAX_FRAMES)) return
                 val p = image.planes
                 kept = Planes(
                     image.width,
@@ -317,6 +344,32 @@ class FaceCamera(
         } finally {
             image.close()
         }
+    }
+
+    @Volatile private var lastLuma = 0
+    private var prevLuma = -100
+
+    /** Mean of a sparse sample of the Y plane (cheap: ~1200 reads). */
+    private fun lumaOf(image: android.media.Image): Int {
+        val plane = image.planes[0]
+        val buf = plane.buffer
+        val stride = plane.rowStride
+        var sum = 0L
+        var n = 0
+        var j = 0
+        while (j < image.height) {
+            var i = 0
+            while (i < image.width) {
+                val pos = j * stride + i
+                if (pos < buf.limit()) {
+                    sum += buf.get(pos).toInt() and 0xFF
+                    n++
+                }
+                i += 16
+            }
+            j += 16
+        }
+        return if (n == 0) 0 else (sum / n).toInt()
     }
 
     private fun releaseArmed() {
@@ -372,8 +425,14 @@ class FaceCamera(
         private const val TAG = "GeeUIVoiceTest"
         /** Frames to skip after an open before trusting auto-exposure. */
         const val MIN_FRAMES = 2
+        /** Frames after which a steady picture is accepted even if auto-exposure still says « searching ». */
+        const val STEADY_FRAMES = 4
         /** Keep a frame anyway after this many, even if exposure has not converged. */
-        const val MAX_FRAMES = 10
+        const val MAX_FRAMES = 14
+        /** Mean Y below this is nearly black: the exposure is still searching. */
+        const val MIN_LUMA = 25
+        /** Exposure compensation asked for, in EV. */
+        const val AE_BOOST_EV = 2f
         const val BLOCKED_HINT = "Android 11 bloque la caméra d'une appli en arrière-plan : ouvrir l'écran GeeUIVoice une fois (am start -n com.geeui.voice/.VoiceActivity)"
         const val BLOCKED = "caméra bloquée par Android ; $BLOCKED_HINT"
 

@@ -20,6 +20,11 @@ class FaceEngine private constructor(
     private val recognizer: RknnModel,
 ) : Closeable {
     private val decoder = YuNetDecoder(DET_SIZE, DET_SIZE)
+    private val probe = YuNetDecoder(DET_SIZE, DET_SIZE, scoreThreshold = 0.15f)
+
+    /** Best raw face score of the last [detect], even below the keep threshold (diagnostics only). */
+    @Volatile var lastBestScore: Float = 0f
+        private set
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     val version: String get() = detector.version
@@ -33,6 +38,7 @@ class FaceEngine private constructor(
             canvas.drawColor(Color.BLACK)
             canvas.drawBitmap(image, null, RectF(lb.padX, lb.padY, lb.padX + lb.drawW, lb.padY + lb.drawH), paint)
             val outputs = detector.run(bgr(input))
+            lastBestScore = probe.decode(outputs).maxOfOrNull { it.score } ?: 0f
             return decoder.decode(outputs).map { it.unLetterbox(lb.scale, lb.padX, lb.padY) }
         } finally {
             input.recycle()

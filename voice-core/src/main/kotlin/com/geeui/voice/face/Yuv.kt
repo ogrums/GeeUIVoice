@@ -37,4 +37,42 @@ object Yuv {
     }
 
     private fun clamp(c: Int) = if (c < 0) 0 else if (c > 255) 255 else c
+
+    /** "luma 118 (écart 54, 3..250) chroma 126/131" : mean, spread and range of Y, mean of U and V. */
+    fun stats(width: Int, height: Int, y: ByteArray, yRowStride: Int, u: ByteArray, v: ByteArray): String {
+        var sum = 0L
+        var sq = 0L
+        var lo = 255
+        var hi = 0
+        var n = 0
+        var j = 0
+        while (j < height) {
+            var i = 0
+            while (i < width) {
+                val p = y[j * yRowStride + i].toInt() and 0xFF
+                sum += p
+                sq += p * p
+                if (p < lo) lo = p
+                if (p > hi) hi = p
+                n++
+                i += 4
+            }
+            j += 4
+        }
+        if (n == 0) return ""
+        val mean = sum / n
+        val sd = Math.sqrt(((sq / n) - mean * mean).toDouble().coerceAtLeast(0.0)).toInt()
+        var us = 0L
+        var vs = 0L
+        val m = minOf(u.size, v.size)
+        var k = 0
+        var c = 0
+        while (k < m) {
+            us += u[k].toInt() and 0xFF
+            vs += v[k].toInt() and 0xFF
+            c++
+            k += 8
+        }
+        return "luma $mean (écart $sd, $lo..$hi) chroma ${us / maxOf(c, 1)}/${vs / maxOf(c, 1)}"
+    }
 }

@@ -147,14 +147,15 @@ class FaceRecognizer(
             val t0 = SystemClock.elapsedRealtime()
             val faces = eng.detect(bitmap).filter { it.w >= MIN_FACE_PX && it.h >= MIN_FACE_PX }
             val t1 = SystemClock.elapsedRealtime()
+            val diag = frame.stats + " ; meilleur score brut ${"%.2f".format(eng.lastBestScore)}"
             val face = faces.maxByOrNull { it.area }
             if (face == null) {
-                val timing = frame.timing.copy(detectMs = t1 - t0, totalMs = t1 - start)
+                val timing = frame.timing.copy(detectMs = t1 - t0, totalMs = t1 - start, diag = diag)
                 return Look(null, NO_FACE, 0, t1 - start, timing)
             }
             val emb = eng.embed(bitmap, face)
             val t2 = SystemClock.elapsedRealtime()
-            val timing = frame.timing.copy(detectMs = t1 - t0, embedMs = t2 - t1, totalMs = t2 - start)
+            val timing = frame.timing.copy(detectMs = t1 - t0, embedMs = t2 - t1, totalMs = t2 - start, diag = diag)
             return Look(emb, "", faces.size, t2 - start, timing)
         } finally {
             bitmap.recycle()
