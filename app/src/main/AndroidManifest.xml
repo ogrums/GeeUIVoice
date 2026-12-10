@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Vision on demand: one photo when asked "qu'est-ce que tu vois ?". -->
+    <!-- Vision on demand: one photo when asked "qu'est-ce que tu vois ?", and face recognition at wake (face_recog=on). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
@@ -54,6 +54,17 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.geeui.voice.TEST_FACE" />
+            </intent-filter>
+        </receiver>
+        <!-- Local face gallery (enroll / look / list / forget). exported=true only on the debug APK. -->
+        <receiver
+            android:name=".FaceAdminReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.geeui.voice.FACE_ENROLL" />
+                <action android:name="com.geeui.voice.FACE_FORGET" />
+                <action android:name="com.geeui.voice.FACE_LOOK" />
+                <action android:name="com.geeui.voice.FACE_LIST" />
             </intent-filter>
         </receiver>
     </application>

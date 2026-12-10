@@ -47,6 +47,11 @@ class VoiceSession(
     private val camera: (() -> ByteArray?)? = null,
     /** Tasks handed to Hermes through the sidecar (« confie à Hermes … »). Null = off. */
     private val hermes: HermesDesk? = null,
+    /**
+     * Spontaneous greeting for a face recognized at wake time (« Bonjour John ! »), said once
+     * just before the turn is handled, so it never talks over the question. Null = none.
+     */
+    private val greeting: () -> String? = { null },
 ) {
     private val skills = SkillRouter(bus, charging)
     /** Walk or go home, waiting for « oui ». */
@@ -70,6 +75,12 @@ class VoiceSession(
     }
 
     fun onUserText(text: String): String {
+        val hello = try {
+            greeting()
+        } catch (_: Exception) {
+            null
+        }
+        if (!hello.isNullOrBlank()) say(hello)
         state = Dialogue.Listening
         val waiting = pending
         pending = null

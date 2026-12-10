@@ -36,3 +36,6 @@ tools/sttbench/.venv/
 tools/sttbench/__pycache__/
 tools/sttbench/tests/__pycache__/
 tools/sttbench/.hf-cache/
+
+# Build natif (CMake)
+app/.cxx/

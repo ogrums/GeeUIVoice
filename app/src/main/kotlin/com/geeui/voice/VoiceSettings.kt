@@ -31,6 +31,8 @@ object VoiceSettings {
         "hermes" to "on",
         "hermes_token" to "",
         "face_backend" to "geeuiface",
+        "face_recog" to "off",
+        "face_threshold" to "",
     )
 
     private val labels = mapOf(
@@ -55,6 +57,8 @@ object VoiceSettings {
         "hermes" to "Hermes (on, off)",
         "hermes_token" to "Jeton Hermes (vide = aucun)",
         "face_backend" to "Visage (geeuiface = vidéos, ruxface = RuxFace vectoriel si installé)",
+        "face_recog" to "Reconnaissance des visages au réveil (off, on ; NPU, rien ne sort du robot)",
+        "face_threshold" to "Seuil visage (vide = 0.40, entre 0.2 et 0.9)",
     )
 
     private val extras = mapOf(
@@ -79,6 +83,8 @@ object VoiceSettings {
         "hermes" to "hermes",
         "hermes_token" to "hermes_token",
         "face_backend" to "face_backend",
+        "face_recog" to "face_recog",
+        "face_threshold" to "face_threshold",
     )
 
     fun label(key: String): String = labels.getValue(key)

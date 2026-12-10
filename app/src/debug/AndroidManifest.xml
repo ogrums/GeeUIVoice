@@ -31,5 +31,10 @@
             android:exported="true"
             tools:node="merge"
             tools:replace="android:exported" />
+        <receiver
+            android:name=".FaceAdminReceiver"
+            android:exported="true"
+            tools:node="merge"
+            tools:replace="android:exported" />
     </application>
 </manifest>

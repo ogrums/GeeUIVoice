@@ -34,7 +34,10 @@ class RobotCamera(
     @Volatile var lastError: String = ""
         private set
 
-    fun snapshot(): ByteArray? {
+    /** One camera user at a time in this app (vision photo and face look at wake). */
+    fun snapshot(): ByteArray? = synchronized(LOCK) { snapshotLocked() }
+
+    private fun snapshotLocked(): ByteArray? {
         lastError = ""
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             lastError = "permission caméra"
@@ -144,5 +147,9 @@ class RobotCamera(
         val map = manager.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val sizes = map?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()
         return pickJpegSize(sizes.map { it.width to it.height }, maxWidth)?.let { Size(it.first, it.second) }
+    }
+
+    companion object {
+        private val LOCK = Any()
     }
 }

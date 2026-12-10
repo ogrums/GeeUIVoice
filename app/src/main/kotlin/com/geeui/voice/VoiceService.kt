@@ -55,6 +55,9 @@ class VoiceService : Service() {
     /** Extra "hermes" = "off" : pas de « confie à Hermes », pas de lumière de résultat. */
     private var hermes = true
     private var hermesToken = ""
+    /** Extra "face_recog" = "on" : reconnaissance des visages au mot de réveil (off par défaut). */
+    private var faceRecog = false
+    private var faceThreshold = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -116,13 +119,15 @@ class VoiceService : Service() {
             intent.getStringExtra("dobby_gate")?.let { dobbyGate = it }
             intent.getStringExtra("hermes")?.let { hermes = it.trim().lowercase() !in setOf("0", "false", "non", "off") }
             intent.getStringExtra("hermes_token")?.let { hermesToken = it.trim() }
+            intent.getStringExtra("face_recog")?.let { faceRecog = it.trim().lowercase() in setOf("1", "true", "oui", "on") }
+            intent.getStringExtra("face_threshold")?.let { faceThreshold = it.trim() }
             intent.getStringExtra("face_backend")?.let { RuxFaceLink.backend = com.geeui.voice.bus.FaceBackend.parse(it) }
             loop?.stop()
             loop = VoiceLoop(
                 AidlBus(this), host, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,
                 sidecar, cosyModel, phonon, phononVoice, initiative, listenMode, wakeWord,
                 listenFace, thinkFace, backendFace, idleFaces, idleInterval, vision, dobbyGate,
-                hermes, hermesToken,
+                hermes, hermesToken, faceRecog, faceThreshold,
             )
             loop?.start()
             VoiceHud.running = true

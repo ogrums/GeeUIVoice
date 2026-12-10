@@ -76,8 +76,16 @@ class VoiceLoop(
     hermes: Boolean = true,
     /** Optional X-Hermes-Token for the sidecar /hermes routes (HERMES_TASKS_TOKEN). */
     private val hermesToken: String = "",
+    /** Face recognition at wake time (YuNet + SFace on the NPU, local gallery). Off by default. */
+    faceRecognition: Boolean = false,
+    /** SFace cosine threshold; blank = [com.geeui.voice.face.FaceStore.DEFAULT_THRESHOLD]. */
+    faceThreshold: String = "",
 ) {
     private val camera = if (vision) RobotCamera(audio) else null
+    /** One photo per accepted wake, never stored; greets a known person before the answer. */
+    private val faces = if (faceRecognition) {
+        com.geeui.voice.face.FaceRecognizer(audio, com.geeui.voice.face.FaceStore.parseThreshold(faceThreshold))
+    } else null
     private val appContext = audio
     private val client = LemonadeClient(
         baseUrl,
@@ -133,6 +141,12 @@ class VoiceLoop(
             }
         },
         hermes = hermesDesk,
+        greeting = {
+            faces?.greeter?.take(
+                System.currentTimeMillis(),
+                java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+            )
+        },
         sidecarOkAt = {
             val now = System.currentTimeMillis()
             if (sidecar.isNotBlank() && now - sidecarOk.get() > 5_000L) pingSidecar(sidecar)
@@ -510,6 +524,7 @@ class VoiceLoop(
         resumeLexIfPaused()
         (bus as? AidlBus)?.close()
         screenOn.release()
+        faces?.close()
     }
 
     private fun scheduleLoopTick(delayMs: Long) {
@@ -590,6 +605,7 @@ class VoiceLoop(
             return
         }
         VoiceHud.line = "Hi RUX"
+        lookForFace()
         setHudMode("hear")
         screenOn.turnOn()
         (bus as? AidlBus)?.exitDarkScreen()
@@ -910,11 +926,38 @@ class VoiceLoop(
         EventLog.add("wake accepted(dobby: ${verdict.phrase}) hud=${VoiceHud.visible}")
         localWake = true
         VoiceHud.line = "Hey Dobby"
+        lookForFace()
         setHudMode("hear")
         screenOn.turnOn()
         (bus as? AidlBus)?.exitDarkScreen()
         applyMic()
     }
+
+    /** Wake accepted: one look at the camera in the background (face recognition on). */
+    private fun lookForFace() {
+        val recognizer = faces ?: return
+        recognizer.onWake { result ->
+            EventLog.add(result.summary())
+            VoiceHud.diag = result.summary()
+        }
+    }
+
+    /** adb (debug APK): enroll the person in front of the camera under [name]. */
+    fun debugFaceEnroll(name: String): String =
+        faces?.enroll(name) ?: "reconnaissance des visages désactivée (face_recog=off)"
+
+    fun debugFaceForget(name: String): String = when {
+        faces == null -> "reconnaissance des visages désactivée (face_recog=off)"
+        faces.forget(name) -> "$name oublié"
+        else -> "$name inconnu"
+    }
+
+    fun debugFaceList(): String = faces?.store?.names?.joinToString { "$it (${faces.store.count(it)})" }
+        ?: "reconnaissance des visages désactivée (face_recog=off)"
+
+    /** adb (debug APK): one recognition now, as at wake time, without the greeting. */
+    fun debugFaceLook(): String = faces?.recognizeOnce()?.summary()
+        ?: "reconnaissance des visages désactivée (face_recog=off)"
 
     private fun resumeLexIfPaused() {
         if (!lexPaused) return
