@@ -1,3 +1,4 @@
+/** Takes a single photo with the robot camera, for vision on request. */
 package com.geeui.voice
 
 import android.Manifest
@@ -18,13 +19,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * One JPEG from the robot camera, on demand, with plain Camera2 (the Letianpai SDK and
- * AIDL expose no camera API; `rhj.controller.takephoto` only starts the stock photo app).
- * Opens the camera, lets auto-exposure settle for a few frames, keeps the last one, closes.
- * Returns null when there is no permission, no camera, the camera is busy (face ident), or
- * after [timeoutMs]. Nothing is written to disk.
- */
+/** Takes a single photo with the robot camera (the original interface does not expose the camera). Nothing is kept afterwards. If the camera is busy or refused, that is reported clearly. */
 class RobotCamera(
     private val context: Context,
     private val maxWidth: Int = 1280,
@@ -34,6 +29,7 @@ class RobotCamera(
     @Volatile var lastError: String = ""
         private set
 
+    /** Takes a photo and returns it, or nothing on failure (the cause is then in lastError). */
     fun snapshot(): ByteArray? {
         lastError = ""
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -130,7 +126,7 @@ class RobotCamera(
         return result.get()
     }
 
-    /** Back camera if any (looks where the robot faces), else the first one. */
+    /** Picks which camera to use. */
     private fun pickCamera(manager: CameraManager): String? {
         val ids = manager.cameraIdList
         return ids.firstOrNull {
@@ -139,7 +135,7 @@ class RobotCamera(
         } ?: ids.firstOrNull()
     }
 
-    /** Largest JPEG size not wider than [maxWidth]: enough to read a page, small enough to send fast. */
+    /** Picks a photo size that is sharp enough and light enough to send. */
     private fun pickSize(manager: CameraManager, id: String): Size? {
         val map = manager.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val sizes = map?.getOutputSizes(ImageFormat.JPEG)?.toList().orEmpty()

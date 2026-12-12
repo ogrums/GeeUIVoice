@@ -1,3 +1,4 @@
+/** The app screen: the face as video (except in RuxFace mode), the settings menu, and the focus-mode buttons. */
 package com.geeui.voice
 
 import android.Manifest
@@ -36,7 +37,7 @@ import com.geeui.voiceemo.Emotion
 import com.geeui.voiceemo.HostConfig
 import com.geeui.voiceemo.SdkMap
 
-/** 480×480 round screen. The top 30 px is the robot battery strip: draw only, never a control. */
+/** Main screen. In normal use, it shows the face as video. In RuxFace mode, it no longer plays those videos (RuxFace already draws). A band at the bottom opens the settings menu. The focus option keeps the buttons and the diagnostic texts. */
 class VoiceActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var bus: AidlBus
@@ -82,10 +83,7 @@ class VoiceActivity : Activity() {
     private var wasPlaying = false
     private var speechEndedAt = 0L
 
-    /**
-     * talk_face=speak: the mouth clip plays while the robot speaks, so the emotion of the
-     * answer is shown for [AFTERGLOW_MS] right after the speech, before the rest face.
-     */
+    /** Holds the emotion face a few more seconds after the sentence, before returning to rest. */
     private fun afterglow(pose: String, face: String, now: Long = System.currentTimeMillis()): String {
         val dialogue = com.geeui.voice.bus.DialogueFaces
         val playing = VoiceHud.playing
@@ -100,6 +98,7 @@ class VoiceActivity : Activity() {
         return face
     }
 
+    /** Prepares the screen, reads the settings (including the RuxFace choice), and starts the voice service. */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setTurnScreenOn(true)
@@ -156,6 +155,7 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** Small band at the bottom of the screen to open the menu, without hiding the face. */
     private fun menuBand(): View {
         return View(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -168,6 +168,7 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** Builds the settings form (addresses, faces, wake word, and so on). */
     private fun settingsMenu(): ScrollView {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -206,6 +207,7 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** Shows the settings menu. */
     private fun openMenu() {
         val values = VoiceSettings.effective(this, intent)
         for ((key, edit) in editors) edit.setText(values[key].orEmpty())
@@ -217,10 +219,12 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** Closes the menu without saving. */
     private fun closeMenu() {
         menu?.visibility = View.GONE
     }
 
+    /** Saves the settings and restarts the service so they take effect. */
     private fun saveMenu() {
         VoiceSettings.save(this, editors.mapValues { it.value.text.toString() })
         closeMenu()
@@ -228,6 +232,7 @@ class VoiceActivity : Activity() {
         if (VoiceHud.running || VoiceHud.mic) send(VoiceService.ACTION_START)
     }
 
+    /** Updates the diagnostic texts (mode, heard line, reply, and so on). */
     private fun paintDebug() {
         status?.text = when {
             !VoiceHud.mic && VoiceHud.mode == "idle" -> "VEILLE"
@@ -257,6 +262,7 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** Builds the button panel visible only in focus mode. */
     private fun debugPanel(): LinearLayout {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -315,6 +321,7 @@ class VoiceActivity : Activity() {
         return root
     }
 
+    /** Creates a line of text for the focus screen. */
     private fun label(text: String, size: Float, color: Int): TextView {
         return TextView(this).apply {
             this.text = text
@@ -334,6 +341,7 @@ class VoiceActivity : Activity() {
     private var sample: MediaPlayer? = null
     private var restTicket = 0
 
+    /** Creates a test button (sad, happy, a sound, and so on). */
     private fun testButton(label: String, click: () -> Unit): Button {
         return Button(this).apply {
             text = label
@@ -346,7 +354,7 @@ class VoiceActivity : Activity() {
         }
     }
 
-    /** Sad pose starts when the clip starts: blue light, ears left. */
+    /** Test: says a sad sentence, with the blue light and the matching ears. */
     private fun sad() {
         if (!busReady()) return
         val pose = SdkMap.pose(Emotion.SAD)
@@ -355,7 +363,7 @@ class VoiceActivity : Activity() {
         }
     }
 
-    /** Happy pose starts with the clip, plus gesture 11, the left crossed foot. */
+    /** Test: says a happy sentence, with the matching gesture and light. */
     private fun happy() {
         if (!busReady()) return
         val pose = SdkMap.pose(Emotion.HAPPY)
@@ -364,12 +372,14 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** True if the robot service is reachable, otherwise shows a message. */
     private fun busReady(): Boolean {
         if (bus.connected()) return true
         VoiceHud.line = "bus pas prêt"
         return false
     }
 
+    /** Applies a test pose (face, ears, light, gesture). */
     private fun poseBody(cmd: Int, step: Int, speedMs: Int, angle: Int, color: Int, motion: Int?, faceId: String) {
         bus.showFace(faceId)
         bus.ears(cmd, step, speedMs, angle)
@@ -378,6 +388,7 @@ class VoiceActivity : Activity() {
         VoiceHud.diag = "visage $faceId oreilles $cmd lumière $color pied ${motion ?: "-"}"
     }
 
+    /** Asks the expressive voice for a test sound, then plays it. */
     private fun playCosy(emotion: String, line: String, onStart: () -> Unit) {
         restTicket += 1
         VoiceHud.mode = "think"
@@ -403,6 +414,7 @@ class VoiceActivity : Activity() {
         }.start()
     }
 
+    /** Plays a test sound file, then returns to rest. */
     private fun playBytes(wav: ByteArray, label: String, onStart: () -> Unit) {
         val file = File(cacheDir, "cosy-test.wav")
         file.writeBytes(wav)
@@ -439,6 +451,7 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** Schedules the return to rest after a short delay, unless a new test has cancelled it. */
     private fun restLater() {
         val ticket = restTicket
         handler.postDelayed({
@@ -447,6 +460,7 @@ class VoiceActivity : Activity() {
         }, PoseTiming.REST_AFTER_MS)
     }
 
+    /** Plays this face video on the screen, if we are not in RuxFace mode. */
     private fun playFace(id: String) {
         if (slots.size < 2) {
             pendingFace = id
@@ -486,17 +500,14 @@ class VoiceActivity : Activity() {
         }
     }
 
-    /**
-     * idle_video=once / N s: while the last frame waits for the next play, move the picture by
-     * a few pixels and dim it slightly every [DRIFT_STEP_MS], so no pixel stays fixed (burn-in).
-     * One recomposition every 2 s: a few tenths of a percent of CPU.
-     */
+    /** Starts a slight shift of the image, so no pixel stays fixed too long (screen burn-in). */
     private fun startDrift() {
         handler.removeCallbacks(drift)
         EventLog.add("hud idle gap: drift")
         handler.post(drift)
     }
 
+    /** Stops that slight shift. */
     private fun stopDrift() {
         handler.removeCallbacks(drift)
         for (slot in slots) {
@@ -506,6 +517,7 @@ class VoiceActivity : Activity() {
         slots.getOrNull(front)?.view?.alpha = 1f
     }
 
+    /** Prepares and starts playback of a face video on one of the two players (two are alternated to avoid a frozen image). */
     private fun startFace(id: String, target: FaceSlot) {
         pendingFace = null
         stopDrift()
@@ -571,6 +583,7 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** True if this face video is present in the app. */
     private fun hasFaceAsset(id: String): Boolean = try {
         assets.openFd(bundledFace(id)).close()
         true
@@ -578,7 +591,7 @@ class VoiceActivity : Activity() {
         false
     }
 
-    /** If a dialogue face is not in this APK, keep a bundled stand-in so the TextureView stays alive. */
+    /** If the requested face is not in the app, picks a replacement so the screen does not stay frozen. */
     private fun localFace(id: String): String {
         if (hasFaceAsset(id)) return id
         val fallback = when (id) {
@@ -589,7 +602,7 @@ class VoiceActivity : Activity() {
         return if (hasFaceAsset(fallback)) fallback else id
     }
 
-    /** Show [target] once [mp] drew its first frame, then let the old player go off the main thread. */
+    /** Switches from one video player to the other, once the new face is ready. */
     private fun swapTo(target: FaceSlot, mp: MediaPlayer, previous: FaceSlot?) {
         if (target.player !== mp) return
         target.view.alpha = 1f
@@ -623,6 +636,7 @@ class VoiceActivity : Activity() {
         pendingFace?.let { playFace(it) }
     }
 
+    /** Releases one of the two video players. */
     private fun releaseSlot(slot: FaceSlot) {
         slot.player?.let { p ->
             if (facePlayer === p) facePlayer = null
@@ -636,18 +650,20 @@ class VoiceActivity : Activity() {
         slot.surface = null
     }
 
+    /** Stops all face videos. */
     private fun releaseFace() {
         for (slot in slots) releaseSlot(slot)
         facePlayer = null
     }
 
+    /** Puts the robot back at rest (face, light, ears). */
     private fun standDown() {
         if (!::bus.isInitialized || !bus.connected()) return
         bus.standAtAttention()
         VoiceHud.diag = "lumière off, garde-à-vous"
     }
 
-    /** Bundled clip, same MediaPlayer path as LTPAudioService. No mic, no Lemonade. */
+    /** Plays a sample sound included in the app, without going through the microphone or the chat. */
     private fun playSample(asset: String) {
         sample?.release()
         sample = null
@@ -684,6 +700,7 @@ class VoiceActivity : Activity() {
         }
     }
 
+    /** Asks for microphone permission, if it has not already been granted. */
     private fun askMic() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             send(VoiceService.ACTION_START)
@@ -720,6 +737,7 @@ class VoiceActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
     }
 
+    /** Sends the service the order to start or stop. */
     private fun send(action: String) {
         val next = Intent(this, VoiceService::class.java).setAction(action)
         next.putExtras(getIntent())
@@ -731,6 +749,7 @@ class VoiceActivity : Activity() {
         startForegroundService(next)
     }
 
+    /** Releases the players and detaches from the robot service when the screen closes. */
     override fun onDestroy() {
         sample?.release()
         sample = null
@@ -743,6 +762,7 @@ class VoiceActivity : Activity() {
     // The face refresh runs while the activity is visible (onStart..onStop), so a translucent
     // activity on top (the Letianpai desktop) does not freeze our clip. VoiceHud.visible means
     // "resumed and on top": the loop brings us back when it is false during a turn.
+    /** When the screen becomes visible again, we note it and make sure the face is in front. */
     override fun onStart() {
         super.onStart()
         EventLog.init(this)
@@ -750,17 +770,20 @@ class VoiceActivity : Activity() {
         handler.post(refresh)
     }
 
+    /** When the screen is no longer visible, we note it. */
     override fun onStop() {
         handler.removeCallbacks(refresh)
         super.onStop()
     }
 
+    /** The screen is in the foreground. */
     override fun onResume() {
         super.onResume()
         VoiceHud.visible = true
         EventLog.add("hud front mode=${VoiceHud.mode}")
     }
 
+    /** The screen is no longer in the foreground. */
     override fun onPause() {
         VoiceHud.visible = false
         EventLog.add("hud behind mode=${VoiceHud.mode}")

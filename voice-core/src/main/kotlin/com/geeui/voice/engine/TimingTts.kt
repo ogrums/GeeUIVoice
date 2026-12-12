@@ -1,25 +1,25 @@
+/** Measures the delay between the request to speak and the moment the sound becomes audible. */
 package com.geeui.voice.engine
 
-/**
- * Wraps a [TextToSpeech] to record when [speak] starts and when the clip becomes audible.
- * If the inner player never fires [whenAudible] (tests, empty clip), the time is taken at
- * the end of [speak].
- */
+/** Wraps a voice to record when speaking was requested and when the sound really started. If the player did not signal that moment (tests, empty file), it is taken at the end of the call. */
 class TimingTts(
     private val inner: TextToSpeech,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : TextToSpeech {
+    /** The moment playback was requested. */
     var speakAt: Long? = null
         private set
+    /** The moment the sound started to be heard. */
     var firstAudibleAt: Long? = null
         private set
 
+    /** Clears the timestamps, before a new turn. */
     fun reset() {
         speakAt = null
         firstAudibleAt = null
     }
 
-    /** Milliseconds from [speak] to the first audible sample. */
+    /** Delay in milliseconds between the request and the first audible moment. */
     fun firstAudioMs(): Long? {
         val start = speakAt ?: return null
         val audible = firstAudibleAt ?: return null

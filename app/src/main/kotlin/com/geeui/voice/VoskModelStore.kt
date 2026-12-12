@@ -1,3 +1,4 @@
+/** Installs and finds the “Hey Dobby” recognition model on the robot. */
 package com.geeui.voice
 
 import android.content.Context
@@ -8,11 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipInputStream
 
-/**
- * Locates or installs vosk-model-small-fr-0.22 (Apache-2.0, Alpha Cephei).
- * The model is not shipped in the APK. Order: already extracted, an adb-pushed
- * folder or zip under /data/local/tmp/geeui, then a download from alphacephei.com.
- */
+/** Handles the local voice model: find it if it is already there, otherwise download and unpack it, so “Hey Dobby” can work offline. */
 object VoskModelStore {
     const val MODEL_NAME = "vosk-model-small-fr-0.22"
     const val ZIP_URL = "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip"
@@ -23,9 +20,11 @@ object VoskModelStore {
     /** vosk-model-small-fr-0.22.zip is about 45 Mo; this leaves headroom without allowing a huge payload. */
     private const val MAX_BYTES = 150L * 1024 * 1024
 
+    /** True if the model is already installed and usable. */
     fun isComplete(dir: File): Boolean =
         File(dir, "am/final.mdl").isFile && File(dir, "conf/model.conf").isFile
 
+    /** Finds the model folder if it is already present. */
     fun locate(context: Context): File? {
         val candidates = listOf(
             File(context.filesDir, "vosk/$MODEL_NAME"),
@@ -35,7 +34,7 @@ object VoskModelStore {
         return candidates.firstOrNull { isComplete(it) }
     }
 
-    /** [cancelled] is checked during download so a service stop can drop a partial zip. */
+    /** Makes sure the model is ready, downloading it if needed. Can take a moment the first time. */
     @Synchronized
     fun ensure(context: Context, cancelled: () -> Boolean = { false }): File? {
         locate(context)?.let { return it }
@@ -69,6 +68,7 @@ object VoskModelStore {
         }
     }
 
+    /** Installs the model from an archive that is already present. */
     private fun installZip(zip: File, destParent: File, dest: File): Boolean {
         if (isComplete(dest)) return true
         val staging = File(destParent, "$MODEL_NAME.staging")
@@ -97,6 +97,7 @@ object VoskModelStore {
         }
     }
 
+    /** Downloads the model archive. */
     private fun download(url: String, dest: File, cancelled: () -> Boolean = { false }) {
         dest.parentFile?.mkdirs()
         if (dest.exists()) dest.delete()
@@ -141,6 +142,7 @@ object VoskModelStore {
         }
     }
 
+    /** Unpacks the archive into the app folder. */
     private fun unzip(zip: File, destDir: File): Boolean {
         destDir.mkdirs()
         return try {

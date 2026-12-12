@@ -1,4 +1,4 @@
-"""Routing and CosyVoice3 instruct strings. No torch, no network."""
+"""Rules for choosing the expressive voice and instruction texts, with no network and no heavy model."""
 
 MODEL_ID = "FunAudioLLM/Fun-CosyVoice3-0.5B-2512"
 MODEL_NAME = "Fun-CosyVoice3-0.5B-2512"
@@ -27,11 +27,13 @@ ALIASES = {
 
 
 def parse_label(raw):
+    """Turns an emotion word (including synonyms) into a known label."""
     key = ALIASES.get((raw or "").strip().lower(), (raw or "").strip().lower())
     return key if key in LABELS else "neutral"
 
 
 def instruct_for(emotion):
+    """Builds the tone instruction sent to CosyVoice for this emotion."""
     return INSTRUCT[parse_label(emotion)]
 
 

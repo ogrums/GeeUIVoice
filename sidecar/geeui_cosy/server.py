@@ -1,7 +1,6 @@
-"""One process for mood, route, and CosyVoice3 speech.
+"""One process for mood, voice choice, and CosyVoice speech.
 
-Kokoro stays on Lemonade. This server only synthesises when /route says cosyvoice.
-Without the CosyVoice runtime, /health stays up and /v1/audio/speech returns 503.
+Kokoro stays on Lemonade. This server only synthesizes when the voice choice says CosyVoice. Without the CosyVoice engine, health stays available and a speech request returns a 503 error.
 """
 
 import os
@@ -22,6 +21,7 @@ mood = {"emotion": "neutral", "intensity": 0.0, "at": time.time()}
 
 
 class SpeechIn(BaseModel):
+    """Text to speak, received in a speech request."""
     input: str
     voice: str = "neutral"
     model: str = MODEL_NAME
@@ -29,18 +29,21 @@ class SpeechIn(BaseModel):
 
 
 class RouteIn(BaseModel):
+    """Information used to choose the voice engine (text, emotion, how recently the sidecar answered)."""
     text: str = ""
     emotion: str = ""
     lang: str = "fr"
 
 
 class AffectIn(BaseModel):
+    """An observed emotion, to update the mood."""
     label: str = ""
     emotion: str = ""
     confidence: float = 0.7
 
 
 def _decay(now):
+    """Lets the mood fade with time."""
     elapsed = max(0.0, now - mood["at"])
     if elapsed and mood["intensity"]:
         mood["intensity"] *= 0.5 ** (elapsed / 45.0)
@@ -89,6 +92,7 @@ def _install_soundfile_loader():
 
 
 def load_runtime():
+    """Loads the CosyVoice engine if it is installed, or leaves it unavailable."""
     global _runtime
     if _runtime is not None:
         return _runtime
@@ -108,6 +112,7 @@ def load_runtime():
 
 
 def synthesize(text: str, emotion: str) -> bytes:
+    """Produces the sound file for a text, in the requested tone."""
     from geeui_cosy.wav import wav_bytes
 
     model = load_runtime()
@@ -124,6 +129,7 @@ def synthesize(text: str, emotion: str) -> bytes:
 
 @app.get("/health")
 def health():
+    """Says whether the server is running, and whether the voice engine is ready."""
     runtime = False
     try:
         _add_cosyvoice_path()
@@ -143,17 +149,20 @@ def health():
 
 @app.get("/config")
 def config():
+    """Returns the current configuration."""
     return {"model": MODEL_NAME, "model_dir": str(MODEL_DIR), "weights": ready(MODEL_DIR)}
 
 
 @app.get("/mood")
 def get_mood():
+    """Returns the robot’s current mood."""
     _decay(time.time())
     return {"emotion": mood["emotion"], "intensity": round(mood["intensity"], 3)}
 
 
 @app.post("/affect/text")
 def affect_text(body: AffectIn):
+    """Updates the mood from an observed emotion."""
     label = parse_label(body.label or body.emotion)
     now = time.time()
     _decay(now)
@@ -167,12 +176,14 @@ def affect_text(body: AffectIn):
 
 @app.post("/route")
 def post_route(body: RouteIn):
+    """Says which voice engine to use for this line."""
     chosen = route(body.text, body.emotion or mood["emotion"], cosy_enabled=ready(MODEL_DIR))
     return chosen
 
 
 @app.post("/v1/audio/speech")
 def speech(body: SpeechIn):
+    """Speaks a text and returns the sound file, or an error if the engine is not ready."""
     text = body.input.strip()
     if not text:
         raise HTTPException(status_code=400, detail="empty input")

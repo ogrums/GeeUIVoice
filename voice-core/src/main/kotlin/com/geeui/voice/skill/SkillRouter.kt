@@ -1,17 +1,14 @@
+/** Runs a recognized command: walk, change the volume, take a photo, and so on. */
 package com.geeui.voice.skill
 
 import com.geeui.voice.bus.RobotBus
 
-/**
- * Same job as BotService.dealCommand: a known skill hits the robot bus,
- * anything else is spoken by the caller (local LLM or a fixed sentence).
- * Motion 98 step 3 speed 2 is the walk validated on the robot.
- * 64 is only the SDK neighbour of 63. It is not confirmed on this device.
- */
+/** Carries out a command that is already recognized. If it is not a known command, the text is left to the chat. “Avancer” uses the step validated on the robot; “reculer” is still a neighbour in the catalogue, not confirmed on this device. */
 class SkillRouter(
     private val bus: RobotBus,
     private val charging: () -> Boolean = { false },
 ) {
+    /** Runs the command. While charging, the robot refuses to walk and says so. Returns true if the command was handled, false otherwise. */
     fun handle(hit: SkillHit): Boolean {
         when (hit.id) {
             "actin" -> {

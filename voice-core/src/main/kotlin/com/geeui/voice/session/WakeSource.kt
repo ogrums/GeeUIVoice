@@ -1,6 +1,7 @@
+/** Which wake word can open a conversation: Hi RUX, Hey Dobby, or both. */
 package com.geeui.voice.session
 
-/** Which on-device or stock wake word can start a conversation. */
+/** Wake word allowed on the robot: the original one (“Hi RUX”), ours (“Hey Dobby”), or both. */
 enum class WakeSource {
     /** Stock Lex « Hi RUX » only. */
     HIRUX,
@@ -14,6 +15,7 @@ fun WakeSource.usesHirux(): Boolean = this == WakeSource.HIRUX || this == WakeSo
 
 fun WakeSource.usesDobby(): Boolean = this == WakeSource.DOBBY || this == WakeSource.BOTH
 
+/** Reads the setting (hirux, dobby, or both by default). */
 fun parseWakeSource(raw: String?): WakeSource = when (
     raw?.trim()?.lowercase()?.replace('_', '-')?.replace(' ', '-')
 ) {

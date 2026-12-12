@@ -1,3 +1,4 @@
+/** Live loop: the microphone arrives in small chunks, a sentence comes out, then the reply. */
 package com.geeui.voice.session
 
 import com.geeui.voice.audio.EnergyVad
@@ -7,31 +8,34 @@ import com.geeui.voice.engine.SpeechToText
 import com.geeui.voice.engine.TextToSpeech
 import com.geeui.voice.engine.isErrorText
 
-/**
- * Real-time loop. Frames in, one utterance out.
- * While the speaker plays, and for a short tail after, frames are dropped
- * so the robot does not transcribe its own answer.
- */
+/** Live loop. Microphone chunks arrive, a sentence comes out. While the robot is speaking, and for a short moment after, the chunks are ignored so it does not transcribe its own reply. */
 class LiveTurn(
     private val vad: EnergyVad,
     private val stt: SpeechToText,
     private val tts: TextToSpeech,
     private val session: VoiceSession,
     private val sampleRate: Int = 16_000,
+    /** Called with the transcribed text, before looking up the reply. */
     var onUserText: (String) -> Unit = {},
+    /** Called with the reply once it is ready. */
     var onAnswer: (String) -> Unit = {},
+    /** Called when the user starts speaking. */
     var onListen: () -> Unit = {},
-    /** End of the user utterance: STT then the LLM. */
+    /** Called at the end of the sentence, during transcription and chat. */
     var onThink: () -> Unit = {},
+    /** Called when we return to rest (nothing useful to transcribe, for example). */
     var onIdle: () -> Unit = {},
-    /** False while the speaker is on, or during the echo tail after it stops. */
+    /** False while the speaker is playing, and for a short moment after, to ignore the echo. */
     var allowBargeIn: () -> Boolean = { true },
 ) {
+    /** True while a sentence is being listened to. */
     var listening: Boolean = false
         private set
 
+    /** Where to run transcription and chat (usually another thread, so the microphone is not blocked). */
     var worker: (() -> Unit) -> Unit = { it() }
 
+    /** Receives a microphone chunk. Detects the start and end of a sentence, cuts the robot’s speech if it is interrupted, then starts transcription and the reply. */
     fun onFrame(frame: ShortArray) {
         if (!allowBargeIn()) {
             vad.reset()
