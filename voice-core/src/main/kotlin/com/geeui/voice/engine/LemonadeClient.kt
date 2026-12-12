@@ -512,7 +512,18 @@ fun isErrorText(text: String): Boolean {
         t.startsWith("<html", ignoreCase = true)
 }
 
-/** Records a server error in the log, shortened. */
+/**
+ * True when the chat reply is only a placeholder such as « (empty) » that
+ * nanobot / a provider returns for an empty completion. Spoken as is, TTS reads « (empty) »
+ * aloud (heard as « anti… »).
+ */
+fun isPlaceholderReply(text: String): Boolean {
+    val t = text.trim().trim('(', ')', '[', ']', '.', '*', '_', ' ').lowercase()
+    return t.isNotEmpty() && t in PLACEHOLDER_REPLIES
+}
+
+private val PLACEHOLDER_REPLIES = setOf("empty", "empty response", "none", "null", "nil", "n/a", "no response", "no content")
+
 internal fun logLemonadeError(detail: String) {
     val short = detail.replace("\n", " ").take(240)
     System.err.println("GeeUIVoice lemonade: $short")

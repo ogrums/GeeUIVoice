@@ -32,6 +32,8 @@ object VoiceSettings {
         "hermes" to "on",
         "hermes_token" to "",
         "face_backend" to "geeuiface",
+        "face_recog" to "off",
+        "face_threshold" to "",
     )
 
     private val labels = mapOf(
@@ -56,6 +58,8 @@ object VoiceSettings {
         "hermes" to "Hermes (on, off)",
         "hermes_token" to "Jeton Hermes (vide = aucun)",
         "face_backend" to "Visage (geeuiface = vidéos, ruxface = RuxFace vectoriel si installé)",
+        "face_recog" to "Reconnaissance des visages au réveil (off, on ; NPU, rien ne sort du robot)",
+        "face_threshold" to "Seuil visage (vide = 0.40, entre 0.2 et 0.9)",
     )
 
     private val extras = mapOf(
@@ -80,6 +84,8 @@ object VoiceSettings {
         "hermes" to "hermes",
         "hermes_token" to "hermes_token",
         "face_backend" to "face_backend",
+        "face_recog" to "face_recog",
+        "face_threshold" to "face_threshold",
     )
 
     /** Label shown in the menu for this setting. */
@@ -98,14 +104,46 @@ object VoiceSettings {
         edit.apply()
     }
 
-    /** Computes the values actually used: first what is saved, otherwise the launch option, otherwise the default. */
+    /** Saved with the menu or from a launch extra, so face recognition survives a restart. */
+    private val FACE_KEYS = setOf("face_recog", "face_threshold")
+
+    fun isOn(value: String): Boolean = value.trim().lowercase() in setOf("1", "true", "oui", "on")
+
+    /**
+     * face_recog and face_threshold for the service: a launch extra wins and is saved,
+     * otherwise the saved value, otherwise off / default threshold.
+     */
+    fun face(context: Context, intent: Intent?): Pair<String, String> {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        saveFaceExtras(prefs, intent)
+        return (prefs.getString("face_recog", null)?.trim()?.takeIf { it.isNotEmpty() } ?: "off") to
+            (prefs.getString("face_threshold", null)?.trim().orEmpty())
+    }
+
+    private fun saveFaceExtras(prefs: android.content.SharedPreferences, intent: Intent?) {
+        if (intent == null) return
+        val edit = prefs.edit()
+        var changed = false
+        for (key in FACE_KEYS) {
+            val value = intent.getStringExtra(extra(key))?.trim() ?: continue
+            if (key == "face_recog" && value.isEmpty()) continue
+            if (prefs.getString(key, null) != value) {
+                edit.putString(key, value)
+                changed = true
+            }
+        }
+        if (changed) edit.apply()
+    }
+
     fun effective(context: Context, intent: Intent): Map<String, String> {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         migrate(prefs)
+        saveFaceExtras(prefs, intent)
         return fields.associate { (key, fallback) ->
             val saved = prefs.getString(key, null)?.trim()?.takeIf { it.isNotEmpty() }
             val fromIntent = intent.getStringExtra(extra(key))?.trim()?.takeIf { it.isNotEmpty() }
-            val raw = saved ?: fromIntent ?: fallback
+            // Face keys: an explicit launch extra wins and is saved (kept after a restart).
+            val raw = if (key in FACE_KEYS && fromIntent != null) fromIntent else saved ?: fromIntent ?: fallback
             key to if (key == "lemonade" || key == "sidecar" || key == "phonon") raw.trimEnd('/') else raw
         }
     }

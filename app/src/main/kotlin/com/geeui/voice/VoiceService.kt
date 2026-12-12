@@ -42,6 +42,9 @@ class VoiceService : Service() {
     /** If true, a task can be handed to Hermes. */
     private var hermes = true
     private var hermesToken = ""
+    /** Extra "face_recog" = "on" : reconnaissance des visages au mot de réveil (off par défaut). */
+    private var faceRecog = false
+    private var faceThreshold = ""
 
     /** Unused: this service does not bind to another screen this way. */
     override fun onBind(intent: Intent?): IBinder? = null
@@ -54,7 +57,14 @@ class VoiceService : Service() {
 
     /** Reads the options, stops a previous loop if needed, and starts a new one. */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(1, note())
+        startInForeground()
+        if (intent?.action == ACTION_REFRESH) {
+            // Sent by VoiceActivity when it comes to the front: Android 11 re-evaluates the
+            // camera / microphone right of the foreground service on this start, while the
+            // app is visible. A service first started in the background (adb, boot) gets it here.
+            EventLog.add("service : droits caméra/micro rafraîchis (écran visible)")
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopMic()
             return START_STICKY
@@ -106,13 +116,20 @@ class VoiceService : Service() {
             intent.getStringExtra("dobby_gate")?.let { dobbyGate = it }
             intent.getStringExtra("hermes")?.let { hermes = it.trim().lowercase() !in setOf("0", "false", "non", "off") }
             intent.getStringExtra("hermes_token")?.let { hermesToken = it.trim() }
+            // Saved in the settings: a restart (or a START without these extras) keeps them.
+            val face = VoiceSettings.face(this, intent)
+            faceRecog = VoiceSettings.isOn(face.first)
+            faceThreshold = face.second
+            if (faceRecog && !VoiceHud.visible) {
+                EventLog.add("visage : service démarré sans l'écran GeeUIVoice au premier plan ; si Android bloque la caméra, ouvrir l'écran une fois")
+            }
             intent.getStringExtra("face_backend")?.let { RuxFaceLink.backend = com.geeui.voice.bus.FaceBackend.parse(it) }
             loop?.stop()
             loop = VoiceLoop(
                 AidlBus(this), host, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,
                 sidecar, cosyModel, phonon, phononVoice, initiative, listenMode, wakeWord,
                 listenFace, thinkFace, backendFace, idleFaces, idleInterval, vision, dobbyGate,
-                hermes, hermesToken,
+                hermes, hermesToken, faceRecog, faceThreshold,
             )
             loop?.start()
             VoiceHud.running = true
@@ -140,7 +157,24 @@ class VoiceService : Service() {
         super.onDestroy()
     }
 
-    /** Adds a diagnostic line visible on the screen. */
+    /** Microphone + camera types (Android 11+): the face look at wake uses the camera from the service. */
+    private fun startInForeground() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                startForeground(
+                    1,
+                    note(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA,
+                )
+                return
+            } catch (e: Exception) {
+                android.util.Log.w("GeeUIVoice", "startForeground micro+caméra refusé : ${e.message}")
+            }
+        }
+        startForeground(1, note())
+    }
+
     private fun note(): Notification {
         val mgr = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -158,6 +192,7 @@ class VoiceService : Service() {
     companion object {
         const val ACTION_START = "com.geeui.voice.START"
         const val ACTION_STOP = "com.geeui.voice.STOP"
+        const val ACTION_REFRESH = "com.geeui.voice.FGS_REFRESH"
         const val ACTION_TEST_WAV = com.geeui.voice.session.WavTestAccess.ACTION
         private val VAD_KEYS = listOf("vad_threshold", "vad_start_ms", "vad_hangover_ms", "vad_min_ms", "vad_max_ms", "vad_preroll_ms")
 

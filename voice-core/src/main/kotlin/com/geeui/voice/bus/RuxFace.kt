@@ -33,8 +33,13 @@ object RuxFaceProtocol {
     const val LEVEL_PERIOD_MS = 40L
     /** How long RuxFace keeps a mouth value if no new message arrives (160 ms). */
     const val LEVEL_HOLD_MS = 160
-    /** Delay after which the face is sent again even if it has not changed, in case RuxFace was restarted (5 s). */
-    const val RESEND_MS = 5_000L
+    /**
+     * The face is sent again after this delay even if unchanged (RuxFace may have been restarted).
+     * Every STATE re-applies the preset in RuxFace (`preset()` restarts its frame-rate ramp:
+     * 60 img/s, then 30, then 20), so a resend every 5 s made the idle face change cadence
+     * every 5 s. 30 s is enough to recover from a restart.
+     */
+    const val RESEND_MS = 30_000L
 }
 
 /** Computes the face to show for the dialogue step, as the app screen would, including the emotion that stays about 3 s after the sentence. Used when RuxFace is in front, not our screen. */

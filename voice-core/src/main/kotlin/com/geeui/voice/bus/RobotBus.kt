@@ -74,25 +74,38 @@ const val BACKEND_FACE = "h0242"
 const val THINK_FACE = BACKEND_FACE
 /** Speaking face (h0292): the eyes and a moving mouth. */
 const val SPEAK_FACE = "h0292"
+/**
+ * « J'ai entendu » : shown at the wake word, until the microphone really captures (then [LISTEN_FACE]).
+ * h0046 = surprise (RuxFace: wide eyes, open mouth, clearly unlike the smiling listen face).
+ */
+const val ATTENTION_FACE = "h0046"
 
 /** Dialogue face numbers, configurable (listen, wait, speak). Defaults are h0347, h0242, and h0292. */
 object DialogueFaces {
     @Volatile var listen: String = LISTEN_FACE
     @Volatile var think: String = THINK_FACE
     @Volatile var speak: String = SPEAK_FACE
-    /** Resets the dialogue faces and the speaking setting to their defaults. */
+    @Volatile var attention: String = ATTENTION_FACE
+    /**
+     * True from the wake word until the recorder really delivers audio: the "hear" mode then
+     * shows [attention] instead of [listen], so the listen face means « I am listening now ».
+     */
+    @Volatile var awaitingMic: Boolean = false
+    /** talk_face=speak (default): mouth clip while speaking. false = talk_face=emotion. */
     @Volatile var speakDuringTalk: Boolean = true
 
     fun reset() {
         listen = LISTEN_FACE
         think = THINK_FACE
         speak = SPEAK_FACE
+        attention = ATTENTION_FACE
+        awaitingMic = false
         speakDuringTalk = true
     }
 
     /** True if this face is a reply emotion, and not a rest, listening, or waiting face. */
     fun isEmotion(pose: String): Boolean =
-        pose.isNotBlank() && !RestFace.isRest(pose) && pose != listen && pose != think
+        pose.isNotBlank() && !RestFace.isRest(pose) && pose != listen && pose != think && pose != attention
 
     /** Reads the setting: “speak” (default, the mouth during the sentence) or “emotion” (the emotion during the sentence). */
     fun parseTalkFace(raw: String?): Boolean =
@@ -117,7 +130,7 @@ fun dialogueFace(mode: String, playing: Boolean, pose: String): String {
     return when {
         playing -> if (emotionWhileTalking) pose else DialogueFaces.speak
         mode == "talk" && emotionWhileTalking -> pose
-        mode == "hear" -> DialogueFaces.listen
+        mode == "hear" -> if (DialogueFaces.awaitingMic) DialogueFaces.attention else DialogueFaces.listen
         mode == "think" || mode == "talk" -> DialogueFaces.think
         // Back at rest the pose can still be the listen / backend clip for a moment
         // (mode changes before the rest face is recorded): show the rest face, not a flash of h0242.

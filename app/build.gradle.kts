@@ -6,6 +6,8 @@ plugins {
 android {
     namespace = "com.geeui.voice"
     compileSdk = 34
+    // Face recognition JNI bridge (src/main/cpp) to the bundled NPU runtime.
+    ndkVersion = "26.3.11579264"
 
     defaultConfig {
         applicationId = "com.geeui.voice"
@@ -28,6 +30,22 @@ android {
     }
     buildFeatures {
         aidl = true
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+    packaging {
+        jniLibs {
+            // librknnrt.so (rknpu2 1.4.0) is dlopen()ed by path from nativeLibraryDir: keep libs extracted.
+            useLegacyPackaging = true
+        }
+    }
+    androidResources {
+        // The .rknn models are read whole into memory; no need to compress them in the APK.
+        noCompress += "rknn"
     }
 }
 

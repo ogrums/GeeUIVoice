@@ -73,8 +73,16 @@ class VoiceLoop(
     hermes: Boolean = true,
     /** Optional X-Hermes-Token for the sidecar /hermes routes (HERMES_TASKS_TOKEN). */
     private val hermesToken: String = "",
+    /** Face recognition at wake time (YuNet + SFace on the NPU, local gallery). Off by default. */
+    faceRecognition: Boolean = false,
+    /** SFace cosine threshold; blank = [com.geeui.voice.face.FaceStore.DEFAULT_THRESHOLD]. */
+    faceThreshold: String = "",
 ) {
     private val camera = if (vision) RobotCamera(audio) else null
+    /** One photo per accepted wake, never stored; greets a known person before the answer. */
+    private val faces = if (faceRecognition) {
+        com.geeui.voice.face.FaceRecognizer(audio, com.geeui.voice.face.FaceStore.parseThreshold(faceThreshold))
+    } else null
     private val appContext = audio
     private val client = LemonadeClient(
         baseUrl,
@@ -130,6 +138,27 @@ class VoiceLoop(
             }
         },
         hermes = hermesDesk,
+        greeting = {
+            faces?.greeter?.take(
+                System.currentTimeMillis(),
+                java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+            )
+        },
+        faces = faces?.let { rec ->
+            com.geeui.voice.face.FaceVoice(object : com.geeui.voice.face.FaceDesk {
+                override fun recent(): String? = rec.recent()
+                override fun whoIsThere(): String? = rec.lookNow().also { EventLog.add(it.summary()) }.name
+                override fun enroll(name: String): Int {
+                    val (added, err) = rec.enrollSamples(name)
+                    EventLog.add("visage : enrôlement $name $added échantillon(s)" + if (err.isNotEmpty()) " ($err)" else "")
+                    return added
+                }
+                override fun forget(name: String): Boolean = rec.forget(name).also {
+                    EventLog.add("visage : $name oublié=$it")
+                }
+            })
+        },
+        speaker = { stt.lastSpeakerName },
         sidecarOkAt = {
             val now = System.currentTimeMillis()
             if (sidecar.isNotBlank() && now - sidecarOk.get() > 5_000L) pingSidecar(sidecar)
@@ -305,9 +334,13 @@ class VoiceLoop(
         if (ticker.isShutdown) ticker = newTicker()
         EventLog.init(appContext)
         EventLog.add("loop start hirux=${policy.hiruxEnabled} dobby=${policy.dobbyEnabled} listen=$listenFaceId backend=$thinkFaceId")
+        EventLog.add("affichage par-dessus les autres appli : " +
+            if (android.provider.Settings.canDrawOverlays(appContext)) "autorisé (le retour de RuxFace devant peut aboutir)"
+            else "non accordé (retour devant refusé par Android 11 depuis l'arrière-plan)")
         DialogueFaces.listen = listenFaceId
         DialogueFaces.think = thinkFaceId
         live.onUserText = {
+            followUpArmed = false
             VoiceHud.clearFaceEvents()
             val who = stt.lastSpeakerName
             VoiceHud.heard = if (who.isBlank()) it else "$who : $it"
@@ -327,6 +360,7 @@ class VoiceLoop(
         live.onListen = {
             if (!hearSpeech) EventLog.add("speech start peak=$hearPeak")
             hearSpeech = true
+            com.geeui.voice.bus.DialogueFaces.awaitingMic = false
             setHudMode("hear")
         }
         live.onThink = { setHudMode("think") }
@@ -454,7 +488,10 @@ class VoiceLoop(
                             VoiceHud.level = levelOf(buf)
                             val r = (VoiceHud.level * 4000f).toInt()
                             if (r > hearPeak) hearPeak = r
-                            if (!policy.shouldDropFrame()) live.onFrame(buf.copyOf())
+                            if (!policy.shouldDropFrame()) {
+                                markListenReady()
+                                live.onFrame(buf.copyOf())
+                            }
                         }
                     }
                 } finally {
@@ -504,6 +541,7 @@ class VoiceLoop(
         resumeLexIfPaused()
         (bus as? AidlBus)?.close()
         screenOn.release()
+        faces?.close()
     }
 
     /** Schedules the next regular check (give the microphone back at rest, rotate faces, keep the screen in front). At rest, this is done less often. */
@@ -515,6 +553,12 @@ class VoiceLoop(
                 if (!running.get()) return@execute
                 val busy = wavTestBusy.get() || VoiceHud.playing ||
                     session.state != com.geeui.voice.session.Dialogue.Idle
+                if (com.geeui.voice.bus.DialogueFaces.awaitingMic &&
+                    System.currentTimeMillis() - attentionAt > ATTENTION_MAX_MS
+                ) {
+                    markListenReady(" (garde-fou : micro pas prêt)")
+                }
+                if (!busy && !followUpArmed && session.awaitsAnswer()) armFollowUp()
                 if (policy.onTick(busy = busy)) {
                     if (VoiceHud.mode == "hear" && !hearSpeech) {
                         EventLog.add("hear timeout: no speech, peak=$hearPeak vad=${vadThreshold}")
@@ -588,6 +632,8 @@ class VoiceLoop(
             return
         }
         VoiceHud.line = "Hi RUX"
+        lookForFace()
+        beginAttention()
         setHudMode("hear")
         screenOn.turnOn()
         (bus as? AidlBus)?.exitDarkScreen()
@@ -637,8 +683,11 @@ class VoiceLoop(
             hearPeak = 0
             hearSpeech = false
         }
+        if (mode != "hear") com.geeui.voice.bus.DialogueFaces.awaitingMic = false
         val face = when (mode) {
-            "hear" -> listenFaceId
+            "hear" -> if (com.geeui.voice.bus.DialogueFaces.awaitingMic) {
+                com.geeui.voice.bus.DialogueFaces.attention
+            } else listenFaceId
             "think" -> thinkFaceId
             "idle" -> com.geeui.voice.bus.RestFace.current
             else -> null
@@ -684,13 +733,24 @@ class VoiceLoop(
     }
 
     private var lastFrontAt = 0L
+    /** RuxFace backend: extra front() calls in the current turn (reset when the robot is idle). */
+    private var ruxFrontsThisTurn = 0
 
     /** During a turn, brings the face screen to the front if it has been covered (another app, the desktop, and so on). At most every 1.5 s. */
     private fun keepHudInFront(now: Long = System.currentTimeMillis()) {
         if (!running.get() || VoiceHud.visible) return
+        if (VoiceHud.mode == "idle" && !VoiceHud.playing) ruxFrontsThisTurn = 0
         val inTurn = VoiceHud.mode in setOf("hear", "think", "talk") || VoiceHud.playing
         if (!inTurn) return
         if (now - lastFrontAt < 1_500L) return
+        if (RuxFaceLink.active(appContext)) {
+            // RuxFace is the face, not a hidden VoiceActivity: « not visible » is normal. Every
+            // front() re-sends the preset and restarted its animation every 4-5 s during a turn.
+            // The wake already brings it up (ScreenOn.turnOn); one more try per turn, for when
+            // Lex opens its own screen just after the wake.
+            if (ruxFrontsThisTurn >= 1 || now - attentionAt < 2_500L) return
+            ruxFrontsThisTurn++
+        }
         lastFrontAt = now
         EventLog.add("hud covered during ${VoiceHud.mode}: bring to front")
         screenOn.bringToFront()
@@ -907,11 +967,79 @@ class VoiceLoop(
         EventLog.add("wake accepted(dobby: ${verdict.phrase}) hud=${VoiceHud.visible}")
         localWake = true
         VoiceHud.line = "Hey Dobby"
+        lookForFace()
+        beginAttention()
         setHudMode("hear")
         screenOn.turnOn()
         (bus as? AidlBus)?.exitDarkScreen()
         applyMic()
     }
+
+    @Volatile private var attentionAt = 0L
+
+    /** True once the mic has been kept open for the answer to the current question of ours. */
+    @Volatile private var followUpArmed = false
+
+    /**
+     * The robot asked something (« comment tu t'appelles ? ») and finished speaking. The mic deadline
+     * counted from the wake, so a long turn closed the mic right after the question and the answer
+     * was never heard (needed a new « Hey Dobby »). Keep the mic [ListenPolicy.DEFAULT_IDLE_MS]
+     * from now and show the listen face: it is the user's turn.
+     */
+    private fun armFollowUp() {
+        followUpArmed = true
+        policy.onTurnEnded()
+        session.answerWindowOpened()
+        hearSpeech = false
+        hearPeak = 0
+        setHudMode("hear")
+        EventLog.add("question posée : micro gardé ${policy.idleTimeoutMs} ms pour la réponse")
+    }
+
+    /**
+     * Wake word heard: show the « I heard you » face now; the listen face comes only once the
+     * recorder delivers audio ([markListenReady]). Nothing to wait for if the mic is already open.
+     */
+    private fun beginAttention() {
+        attentionAt = System.currentTimeMillis()
+        com.geeui.voice.bus.DialogueFaces.awaitingMic = !VoiceHud.mic
+    }
+
+    /** First frame really sent to the VAD (after the post-wake trim): switch to the listen face. */
+    private fun markListenReady(reason: String = "") {
+        if (!com.geeui.voice.bus.DialogueFaces.awaitingMic) return
+        com.geeui.voice.bus.DialogueFaces.awaitingMic = false
+        val since = if (attentionAt > 0L) System.currentTimeMillis() - attentionAt else -1L
+        EventLog.add("écoute prête +$since ms après le réveil$reason")
+        if (VoiceHud.mode == "hear") setHudMode("hear")
+    }
+
+    /** Wake accepted: one look at the camera in the background (face recognition on). */
+    private fun lookForFace() {
+        val recognizer = faces ?: return
+        recognizer.onWake { result ->
+            EventLog.add(result.summary())
+            result.timing?.let { EventLog.add(it.summary()) }
+            VoiceHud.diag = result.summary()
+        }
+    }
+
+    /** adb (debug APK): enroll the person in front of the camera under [name]. */
+    fun debugFaceEnroll(name: String): String =
+        faces?.enroll(name) ?: "reconnaissance des visages désactivée (face_recog=off)"
+
+    fun debugFaceForget(name: String): String = when {
+        faces == null -> "reconnaissance des visages désactivée (face_recog=off)"
+        faces.forget(name) -> "$name oublié"
+        else -> "$name inconnu"
+    }
+
+    fun debugFaceList(): String = faces?.store?.names?.joinToString { "$it (${faces.store.count(it)})" }
+        ?: "reconnaissance des visages désactivée (face_recog=off)"
+
+    /** adb (debug APK): one recognition now, as at wake time, without the greeting. */
+    fun debugFaceLook(): String = faces?.lookNow()?.let { r -> r.summary() + (r.timing?.let { " ; " + it.summary() } ?: "") }
+        ?: "reconnaissance des visages désactivée (face_recog=off)"
 
     /** Gives the microphone back to the original service if we had asked it to release it. */
     private fun resumeLexIfPaused() {
@@ -1098,6 +1226,8 @@ class VoiceLoop(
         private const val DOBBY_GATE_RMS = 50L
         /** Silent frames still fed to Vosk after speech (5 × 100 ms), then the phrase is flushed. */
         private const val DOBBY_HANG_FRAMES = 5
+        /** Longest wait for the recorder before the listen face shows anyway. */
+        private const val ATTENTION_MAX_MS = 3_000L
         private const val PENDING_MISSING_BACKOFF_MS = 10 * 60_000L
         /** Antenna colour while a Hermes result waits (PURPLE). */
         private val HERMES_LIGHT = com.geeui.voice.bus.lightId("PURPLE") ?: 7

@@ -78,6 +78,10 @@ These `adb shell am` commands (and the `am broadcast` hooks in `tools/voicetest`
 - `-e vision 0` : jamais de photo.
 - Caméra occupée (reconnaissance faciale du fabricant) ou refusée : nanobot reçoit « (RUX a voulu regarder mais n'a pas pu : caméra indisponible) » ; la cause est dans la ligne de diagnostic (`caméra : …`).
 
+### Reconnaissance des visages (option, coupée par défaut)
+
+`-e face_recog on` (ou le menu) : au mot de réveil accepté (« Hi RUX » ou « Hey Dobby »), l'app prend **une** photo, trouve le visage (YuNet 320 int8) et calcule son empreinte (SFace int8) sur le NPU du robot, puis la compare aux personnes connues. Si c'est quelqu'un de connu, RUX dit « Bonjour John ! » juste avant de répondre (une fois par personne toutes les 30 min). Rien ne sort du robot, aucune image n'est gardée ni affichée : seules les empreintes (128 nombres par échantillon) sont dans les fichiers privés de l'app. À la voix : « retiens mon visage », « oublie mon visage », « tu me reconnais ? ». Lancer par l'écran (`am start -n com.geeui.voice/.VoiceActivity -e face_recog on`) : Android 11 refuse la caméra à un service lancé en arrière-plan. L'option est gardée après un redémarrage. Détails : [docs/VISAGES-RECONNAISSANCE.md](docs/VISAGES-RECONNAISSANCE.md).
+
 ### Tâches confiées à Hermes
 
 « Confie à Hermes de compter les fichiers du dossier demo » : l'app passe la phrase au sidecar (`POST /hermes/intent`, puis `POST /hermes/tasks`), qui crée la tâche dans Hermes Agent (agent local sur nimbus) et la suit. RUX répond tout de suite : « D'accord, je confie ça à Hermes… ». Le LLM n'est pas appelé.

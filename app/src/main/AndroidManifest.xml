@@ -3,13 +3,21 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Vision on demand: one photo when asked "qu'est-ce que tu vois ?". -->
+    <!-- Vision on demand: one photo when asked "qu'est-ce que tu vois ?", and face recognition at wake (face_recog=on). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!--
+      Prepared, NOT granted: with this permission turned on (adb shell appops set com.geeui.voice
+      SYSTEM_ALERT_WINDOW allow), Android 11 lets the service bring RuxFace back in front after
+      Lex's screen or the clock covered it (otherwise « Abort background activity starts »).
+      Without the grant nothing changes: RuxFaceLink.front() is the same call as before.
+    -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:icon="@mipmap/ic_launcher"
@@ -33,7 +41,7 @@
         <service
             android:name=".VoiceService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|camera" />
         <!-- Voicetest adb hooks. exported=true only on the debug APK (src/debug). Paths allowlisted in WavTestAccess. -->
         <receiver
             android:name=".TestWavReceiver"
@@ -54,6 +62,17 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.geeui.voice.TEST_FACE" />
+            </intent-filter>
+        </receiver>
+        <!-- Local face gallery (enroll / look / list / forget). exported=true only on the debug APK. -->
+        <receiver
+            android:name=".FaceAdminReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.geeui.voice.FACE_ENROLL" />
+                <action android:name="com.geeui.voice.FACE_FORGET" />
+                <action android:name="com.geeui.voice.FACE_LOOK" />
+                <action android:name="com.geeui.voice.FACE_LIST" />
             </intent-filter>
         </receiver>
     </application>

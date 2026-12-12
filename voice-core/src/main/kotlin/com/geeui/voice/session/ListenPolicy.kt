@@ -136,7 +136,10 @@ class ListenPolicy(
         if (!onWake(at)) {
             return WakeVerdict(false, "wake-mode-off")
         }
-        trimArmed = true
+        // No Lex beep after « Hey Dobby »: nothing to trim. The Dobby recorder was closed at
+        // least DOBBY_HANG (500 ms) after the last sound of the phrase, so no echo either.
+        // Dropping 350 ms here swallowed the first words of a user who answers the listen face.
+        trimArmed = POST_WAKE_TRIM_DOBBY_MS > 0L
         trimUntil = 0L
         return WakeVerdict(true, "accepted")
     }
@@ -186,6 +189,8 @@ class ListenPolicy(
         const val POST_RESUME_IGNORE_MS = 2_000L
         /** Duration of the sound dropped after a wake (the system beep). */
         const val POST_WAKE_TRIM_MS = 350L
+        /** Same for « Hey Dobby »: no beep, so nothing to drop. */
+        const val POST_WAKE_TRIM_DOBBY_MS = 0L
 
         /** Reads the listen-mode setting (auto, wake, continuous). */
         fun parseMode(raw: String?): ListenMode = when (raw?.trim()?.lowercase()) {
