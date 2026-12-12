@@ -1,12 +1,7 @@
+/** Finds the start and end of a spoken sentence in the microphone, so we know when to send the audio for transcription. */
 package com.geeui.voice.audio
 
-/**
- * Endpointing on the robot. Lemonade has no VAD, so the turn ends here.
- * 20 ms frames, 16 kHz. Speech starts after a few loud frames, ends after
- * [hangoverFrames] of quiet. A turn is dropped if it is shorter than [minSpeechFrames].
- * The [preRollFrames] heard just before the start are kept in front of the turn:
- * a soft first sound ("v" of "voiture") is under the threshold and would be cut.
- */
+/** Splits speech on the robot (the transcription server does not do this). A sentence starts after a few slightly loud moments, and ends after a silence. The very first sounds, often too quiet, are still kept so the start of a word is not cut off. */
 class EnergyVad(
     val threshold: Int = 600,
     private val startFrames: Int = 3,
@@ -16,13 +11,14 @@ class EnergyVad(
     private val preRollFrames: Int = 0,
 ) {
     private val speech = ArrayList<ShortArray>()
-    /** Last frames before speech: pre-roll plus the loud frames that are not yet a start. */
+    /** The last moments before the sentence is declared started, so they can be stuck back on at the beginning. */
     private val recent = ArrayDeque<ShortArray>()
     private var preRoll = 0
     private var loudRun = 0
     private var quietRun = 0
     private var inSpeech = false
 
+    /** Resets the detector, as if nothing had been heard yet. */
     fun reset() {
         speech.clear()
         recent.clear()
@@ -32,6 +28,7 @@ class EnergyVad(
         inSpeech = false
     }
 
+    /** Adds a short microphone chunk (20 ms). Returns “sentence started”, “sentence ended” (with the audio), or “nothing new”. */
     fun push(frame: ShortArray): VadEvent {
         val loud = rms(frame) >= threshold
         if (!inSpeech) {
@@ -60,6 +57,7 @@ class EnergyVad(
         return if (longEnough) VadEvent.SpeechEnd(pcm) else VadEvent.None
     }
 
+    /** Measures the volume of an audio chunk (an energy value). */
     private fun rms(frame: ShortArray): Int {
         if (frame.isEmpty()) return 0
         var acc = 0.0
@@ -67,6 +65,7 @@ class EnergyVad(
         return kotlin.math.sqrt(acc / frame.size).toInt()
     }
 
+    /** Joins every chunk of a sentence end to end. */
     private fun concat(frames: List<ShortArray>): ShortArray {
         val n = frames.sumOf { it.size }
         val out = ShortArray(n)

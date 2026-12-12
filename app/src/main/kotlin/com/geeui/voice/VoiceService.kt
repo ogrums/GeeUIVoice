@@ -1,3 +1,4 @@
+/** Android service that runs the voice loop in the background, even with no screen open. */
 package com.geeui.voice
 
 import android.app.Notification
@@ -9,21 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import com.geeui.voice.audio.VadConfig
 
-/**
- * adb shell am start -n com.geeui.voice/.VoiceActivity \
- *   -e host http://192.168.1.10:13305/api/v1 \
- *   -e model Whisper-Small \
- *   -e chat <id-du-llm> \
- *   -e tts kokoro \
- *   -e voice ff_siwis \
- *   -e sidecar http://nimbus:13306 \
- *   -e cosy_model Fun-CosyVoice3-0.5B-2512 \
- *   -e phonon http://nimbus:8880 \
- *   -e phonon_voice Hélène
- * Phonon (Gradium, Docker ptts-openai-server) replaces Kokoro when phonon is set; empty means off.
- * Kokoro stays on Lemonade. A short non-neutral line uses the sidecar when /health answered.
- * Une nouvelle commande START réapplique les extras présents. Un extra absent ne les efface pas.
- */
+/** The app service: it starts and stops the voice loop, reads the launch options (servers, faces, wake word, and so on), and stays reachable for tests. */
 class VoiceService : Service() {
     private var loop: VoiceLoop? = null
     private val outDir: java.io.File? get() = getExternalFilesDir("voicetest")
@@ -38,9 +25,9 @@ class VoiceService : Service() {
     private var phonon = ""
     private var phononVoice = com.geeui.voice.engine.PhononTts.VOICE
     private val vad = mutableMapOf<String, String?>()
-    /** Extra "vision" = "0" : jamais de photo, même sur « qu'est-ce que tu vois ? ». */
+    /** If false, the robot will never take a photo. */
     private var vision = true
-    /** Extra "initiative" = "0" coupe la lecture de /v1/robot/pending. */
+    /** If true, the robot asks the sidecar for any sentences it should say on its own. */
     private var initiative = true
     /** "auto" (default), "wake", or "continuous". */
     private var listenMode = "auto"
@@ -52,20 +39,23 @@ class VoiceService : Service() {
     private var idleFaces = ""
     private var idleInterval = ""
     private var dobbyGate = "auto"
-    /** Extra "hermes" = "off" : pas de « confie à Hermes », pas de lumière de résultat. */
+    /** If true, a task can be handed to Hermes. */
     private var hermes = true
     private var hermesToken = ""
     /** Extra "face_recog" = "on" : reconnaissance des visages au mot de réveil (off par défaut). */
     private var faceRecog = false
     private var faceThreshold = ""
 
+    /** Unused: this service does not bind to another screen this way. */
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Prepares the service on first start. */
     override fun onCreate() {
         super.onCreate()
         instance = this
     }
 
+    /** Reads the options, stops a previous loop if needed, and starts a new one. */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startInForeground()
         if (intent?.action == ACTION_REFRESH) {
@@ -147,6 +137,7 @@ class VoiceService : Service() {
         return START_STICKY
     }
 
+    /** Stops the loop and the microphone. */
     private fun stopMic() {
         loop?.stop()
         loop = null
@@ -157,6 +148,7 @@ class VoiceService : Service() {
         VoiceHud.line = "micro coupé"
     }
 
+    /** Stops everything cleanly when the service is destroyed. */
     override fun onDestroy() {
         if (instance === this) instance = null
         loop?.stop()
@@ -206,6 +198,7 @@ class VoiceService : Service() {
 
         @Volatile private var instance: VoiceService? = null
 
+        /** Returns the current loop, or nothing if the service is not started. Used for tests. */
         fun loopOrNull(): VoiceLoop? = instance?.loop
     }
 }

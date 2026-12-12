@@ -1,6 +1,7 @@
+/** Builds a spoken reply: chosen emotion, mood, pose, and which voice to use. */
 package com.geeui.voiceemo
 
-/** One spoken reply after the arbiter and the mood. Skills do not call this. */
+/** A reply after arbitration and mood: the text to say, what the user expressed, the robot’s mood, the pose, and the voice engine. Direct commands (walk forward, and so on) do not go through here. */
 data class EmotionTurn(
     val say: String,
     val user: Affect,
@@ -9,7 +10,9 @@ data class EmotionTurn(
     val engine: TtsEngine,
 )
 
+/** Runs arbitration, updates the mood, and chooses the voice to produce an EmotionTurn. */
 object EmotionPipeline {
+    /** From the text to say and the voice/text votes, updates the mood and builds the full reply (pose + voice). */
     fun turn(
         say: String,
         audio: Affect,

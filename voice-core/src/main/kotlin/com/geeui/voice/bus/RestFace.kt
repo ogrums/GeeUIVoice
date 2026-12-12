@@ -1,11 +1,9 @@
+/** Face shown at rest, optionally following the robot’s mood. */
 package com.geeui.voice.bus
 
-/**
- * Face shown at rest (standAtAttention and the idle screen). h0059 by default; the robot mood
- * from the sidecar (GET /v1/robot/pending, field "mood") picks another one. Videos from GeeUIFace.
- */
+/** Face shown at rest (after a line, and on the idle screen). Default is h0059; the mood sent by the sidecar may pick another. These are GeeUIFace videos. */
 object RestFace {
-    /** Mood label from the sidecar (robot_mood.py) → face id. Unknown label → h0059. */
+    /** Map from a mood (calm, happy, sad, and so on) to a face number. An unknown mood falls back to h0059. */
     val BY_MOOD = mapOf(
         "calme" to IDLE_FACE, // h0059 常规环, boucle neutre
         "content" to "h0060", // 笑容环, boucle sourire (pas h0063 回正黄)
@@ -17,13 +15,15 @@ object RestFace {
     )
 
     @Volatile
+    /** The rest face in effect right now. */
     var current: String = IDLE_FACE
 
+    /** Returns the face that matches this mood, or the neutral face if it is unknown. */
     fun forMood(label: String): String = BY_MOOD[label.trim().lowercase()] ?: IDLE_FACE
 
-    /** True for the plain idle face, a rest-rotation clip, and the current mood face. */
+    /** True if this is the plain rest face, a face from the calm rotation, or the current mood face. */
     fun isRest(face: String): Boolean = face == IDLE_FACE || face == current || IdleFaces.isIdle(face)
 
-    /** Mood is the default calm loop, so the h0135–h0175 rest rotation may run. */
+    /** True if the mood is the default calm loop, so the calm-face rotation may run. */
     fun isCalm(): Boolean = current == IDLE_FACE
 }

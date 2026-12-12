@@ -1,3 +1,4 @@
+/** Starts a microphone probe, through a test command. */
 package com.geeui.voice
 
 import android.content.BroadcastReceiver
@@ -6,13 +7,9 @@ import android.content.Intent
 import android.util.Log
 import java.io.File
 
-/**
- * adb hook for a microphone probe (RMS + silenced flag). Off unless this
- * broadcast is sent explicitly. The voice service must already be running.
- *
- * adb shell am broadcast -a com.geeui.voice.TEST_MIC -n com.geeui.voice/.TestMicReceiver
- */
+/** Test entry point to measure the microphone (volume, silence, source) and write a report. */
 class TestMicReceiver : BroadcastReceiver() {
+    /** Starts the probe and writes the result into a planned folder. */
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != MicProbe.ACTION) return
         val outDir = context.getExternalFilesDir("voicetest") ?: context.cacheDir

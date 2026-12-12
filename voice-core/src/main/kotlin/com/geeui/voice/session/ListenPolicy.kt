@@ -1,16 +1,10 @@
+/** Decides when to keep the microphone and when to give it back, and filters real wakes from false ones. */
 package com.geeui.voice.session
 
-/** Outcome of a Lex speech callback, for a clear `wake accepted` / `wake ignored(reason)` log. */
+/** Result of a wake signal: accepted or ignored, with the reason, for the log. */
 data class WakeVerdict(val accepted: Boolean, val reason: String)
 
-/**
- * When GeeUIVoice should hold the microphone.
- *
- * At rest in wake mode the mic is released so Lex can hear the stock
- * "Hi RUX" phrase. A wake event takes the mic for one conversation;
- * after [idleTimeoutMs] of idle the mic is given back. Continuous VAD
- * is the fallback when the speech callback is missing, or an explicit setting.
- */
+/** How to listen: wake on the keyword, or keep the microphone all the time. */
 enum class ListenMode {
     /** Wake if [callbackAvailable], otherwise continuous VAD. */
     AUTO,
@@ -20,6 +14,7 @@ enum class ListenMode {
     CONTINUOUS,
 }
 
+/** Says whether the robot should hold the microphone or leave it to the original service, and whether a wake signal is a real start of a conversation. */
 class ListenPolicy(
     mode: ListenMode = ListenMode.AUTO,
     val idleTimeoutMs: Long = DEFAULT_IDLE_MS,
@@ -50,6 +45,7 @@ class ListenPolicy(
             ListenMode.WAKE, ListenMode.AUTO -> callbackAvailable || dobbyEnabled
         }
 
+    /** Changes the allowed wake word (Hi RUX, Hey Dobby, or both). */
     fun setWakeSource(next: WakeSource) {
         wakeSource = next
         if (resolved) {
@@ -69,6 +65,7 @@ class ListenPolicy(
     private var trimArmed: Boolean = false
     private var trimUntil: Long = 0L
 
+    /** Changes the listen mode (auto, keyword, or continuous microphone). */
     fun setMode(next: ListenMode) {
         mode = next
         if (!useWake && resolved) {
@@ -79,11 +76,7 @@ class ListenPolicy(
         }
     }
 
-    /**
-     * Result of `registerSpeechCallback`. Until this is called, AUTO and WAKE
-     * stay yielded so we do not steal the mic from Lex while we try to hook it.
-     * A failed register falls back to continuous VAD.
-     */
+    /** Reports whether the original service can tell us about a wake. This switches the automatic mode. */
     fun onCallbackAvailable(ok: Boolean) {
         callbackAvailable = ok
         resolved = true
@@ -96,10 +89,7 @@ class ListenPolicy(
         }
     }
 
-    /**
-     * Stock wake event (`wakeup_status` / `wakeup_doa`). Takes the mic and
-     * starts the idle timer. Returns false when wake mode is not active.
-     */
+    /** Records an accepted wake and says whether we should take the microphone now. */
     fun onWake(at: Long = clock()): Boolean {
         if (!useWake) return false
         holdingMic = true
@@ -107,21 +97,12 @@ class ListenPolicy(
         return true
     }
 
-    /**
-     * Call when we send `start_audio_service` to Lex. For [POST_RESUME_IGNORE_MS],
-     * a following `wakeup_status` is treated as the echo of that resume, not a
-     * real "Hi RUX".
-     */
+    /** Notes that we just gave the microphone back to the original service, so a false wake that would follow at once is ignored. */
     fun onLexResumed(at: Long = clock()) {
         lexResumedAt = at
     }
 
-    /**
-     * Decide whether a Lex speech callback is a real wake.
-     * Only `wakeup_doa`, or `wakeup_status` whose data is `avatar.listening`,
-     * can be accepted. `wakeup_status` is ignored for [POST_RESUME_IGNORE_MS]
-     * after [onLexResumed]. [reason] is the token logged after `wake ignored(`.
-     */
+    /** Looks at an event from the original service and says whether it is a real “Hi RUX”, or a signal to ignore (beep, status, and so on). */
     fun considerWake(command: String, data: String, at: Long = clock()): WakeVerdict {
         val cmd = command.trim()
         val payload = data.trim()
@@ -147,11 +128,7 @@ class ListenPolicy(
         return WakeVerdict(true, "accepted")
     }
 
-    /**
-     * Vosk « Hey Dobby » (or an equivalent local wake). Same mic-holding
-     * path as a stock Hi RUX. Returns false when Dobby is not enabled or
-     * wake mode is off.
-     */
+    /** Accepts a local wake (“Hey Dobby”) and takes the microphone. */
     fun acceptLocalWake(at: Long = clock()): WakeVerdict {
         if (!dobbyEnabled) {
             return WakeVerdict(false, "dobby-off")
@@ -167,34 +144,28 @@ class ListenPolicy(
         return WakeVerdict(true, "accepted")
     }
 
-    /**
-     * Start dropping frames for [POST_WAKE_TRIM_MS], once the recorder is
-     * actually running after an accepted wake. A no-op if no wake is pending.
-     */
+    /** Starts the short window during which the sound is dropped (the system beep just after the wake). */
     fun beginPostWakeTrim(at: Long = clock()) {
         if (!trimArmed) return
         trimArmed = false
         trimUntil = at + POST_WAKE_TRIM_MS
     }
 
-    /** True while the post-wake beep/window should be discarded, not sent to the VAD. */
+    /** True while the sound just after the wake must be ignored, and not given to the speech detector. */
     fun shouldDropFrame(at: Long = clock()): Boolean = trimUntil > 0L && at < trimUntil
 
+    /** True if the message is a simple listening status, not a wake. */
     private fun isListeningStatus(data: String): Boolean =
         data.equals("avatar.listening", ignoreCase = true) ||
             data.contains("avatar.listening", ignoreCase = true)
 
-    /** Call when a turn ends (idle) so the rest period starts from now. */
+    /** Call this at the end of a turn, to start the delay before giving the microphone back. */
     fun onTurnEnded(at: Long = clock()) {
         if (!useWake || !holdingMic) return
         deadline = at + idleTimeoutMs
     }
 
-    /**
-     * Periodic check. [busy] is true while a turn, TTS, or a WAV test is
-     * running: do not yield mid-conversation. Returns true if the mic was
-     * just released.
-     */
+    /** Called regularly: if the robot has been at rest long enough, gives the microphone back and returns true. */
     fun onTick(busy: Boolean = false, at: Long = clock()): Boolean {
         if (busy || !useWake || !holdingMic) return false
         if (at >= deadline && deadline > 0L) {
@@ -205,6 +176,7 @@ class ListenPolicy(
         return false
     }
 
+    /** True if we should still keep the microphone (continuous mode, or a conversation in progress). */
     fun shouldHoldMic(): Boolean {
         if (!resolved && mode != ListenMode.CONTINUOUS) return false
         if (!useWake) return true
@@ -215,11 +187,12 @@ class ListenPolicy(
         const val DEFAULT_IDLE_MS = 12_000L
         /** Ignore `wakeup_status` after we ourselves resume Lex's audio service. */
         const val POST_RESUME_IGNORE_MS = 2_000L
-        /** Drop this much audio after taking the mic on wake (system beep). */
+        /** Duration of the sound dropped after a wake (the system beep). */
         const val POST_WAKE_TRIM_MS = 350L
         /** Same for « Hey Dobby »: no beep, so nothing to drop. */
         const val POST_WAKE_TRIM_DOBBY_MS = 0L
 
+        /** Reads the listen-mode setting (auto, wake, continuous). */
         fun parseMode(raw: String?): ListenMode = when (raw?.trim()?.lowercase()) {
             "wake", "wakeup", "hi-rux", "hirux", "hi_rux" -> ListenMode.WAKE
             "continuous", "continous", "vad", "always" -> ListenMode.CONTINUOUS

@@ -1,12 +1,7 @@
+/** For a reply, decides which emotion should drive the face and the voice. */
 package com.geeui.voiceemo
 
-/**
- * Picks the emotion that drives the face and the voice for one reply.
- *
- * Audio above [audioThreshold] (default 0.70) wins outright: the LLM tag is ignored.
- * The tag is only used when audio is neutral or below the threshold. A non-neutral
- * result is held for [cooldownMs] so two close turns do not flip the face twice.
- */
+/** Picks the emotion for a reply. If the voice is sure enough (threshold 0.70), it wins and the text tag is ignored. A non-neutral emotion is then held for a few seconds so the face does not change too often. */
 class EmotionFusion(
     private val clock: () -> Long = { System.currentTimeMillis() },
     val audioThreshold: Double = AUDIO_THRESHOLD,
@@ -14,6 +9,7 @@ class EmotionFusion(
 ) {
     private var lastReactionAt = 0L
 
+    /** Computes this turn’s emotion from the voice and, if needed, the text tag. May return neutral during the short wait after a reaction. */
     fun fuse(
         audioEmotion: Emotion,
         audioConfidence: Double,
@@ -38,16 +34,18 @@ class EmotionFusion(
         return result
     }
 
+    /** Result: the chosen emotion and a confidence score. */
     data class Result(val emotion: Emotion, val score: Double)
 
     companion object {
-        /** Audio confidence at which the microphone vote overrides the LLM tag. */
+        /** Voice confidence above which the written tag from the model is ignored. */
         const val AUDIO_THRESHOLD = 0.70
-        /** Score given to a text tag when it is used (audio missing or below threshold). */
+        /** Score given to a text tag when we use it (no voice, or the voice is too uncertain). */
         const val TEXT_SCORE = 0.70
+        /** How long the face is held after an emotion (4 seconds) before it can change again. */
         const val COOLDOWN_MS = 4_000L
 
-        /** Kept as an alias of [AUDIO_THRESHOLD] for callers that still name it THRESHOLD. */
+        /** Older name for AUDIO_THRESHOLD, kept for code that still uses it. */
         const val THRESHOLD = AUDIO_THRESHOLD
     }
 }

@@ -1,27 +1,29 @@
+/** Measures the wait before the first word of a reply, without changing the rest of the chat. */
 package com.geeui.voice.engine
 
-/**
- * Wraps a [Chat] to record the first token time and the raw reply (tags included).
- * VoiceSession stays unchanged: it just talks to this object.
- */
+/** Wraps a chat to record the start time and the first-word time, plus the raw reply (tags included). The voice session still talks to it like a normal chat. */
 class TimingChat(
     private val inner: Chat,
     private val now: () -> Long = { System.currentTimeMillis() },
 ) : Chat, StreamingChat {
+    /** The moment the chat call started. */
     var chatStartedAt: Long? = null
         private set
+    /** The moment the first non-empty word arrived. */
     var firstTokenAt: Long? = null
         private set
     private val rawBuf = StringBuilder()
+    /** The full reply as it arrived, including the tags. */
     val raw: String get() = rawBuf.toString()
 
+    /** Clears the timestamps and the raw text, before a new turn. */
     fun reset() {
         chatStartedAt = null
         firstTokenAt = null
         rawBuf.clear()
     }
 
-    /** Milliseconds from the start of the chat call to the first non-empty token. */
+    /** Delay in milliseconds between the start of the call and the first word. */
     fun firstTokenMs(): Long? {
         val start = chatStartedAt ?: return null
         val first = firstTokenAt ?: return null
@@ -52,6 +54,7 @@ class TimingChat(
         }
     }
 
+    /** Records the time of the first non-empty piece of text. */
     private fun mark(piece: String) {
         if (firstTokenAt == null && piece.isNotEmpty()) firstTokenAt = now()
     }

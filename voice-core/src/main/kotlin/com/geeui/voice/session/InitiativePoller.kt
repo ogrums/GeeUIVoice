@@ -1,16 +1,12 @@
+/** At rest, fetches a sentence the sidecar wants spoken first (a reminder, a follow-up, and so on). */
 package com.geeui.voice.session
 
 import com.geeui.voice.engine.jsonUnquote
 
-/** One sentence the sidecar wants the robot to say first (GET /v1/robot/pending). */
+/** A sentence the sidecar wants the robot to say, with its id and its type. */
 data class Initiative(val id: String, val kind: String, val text: String)
 
-/**
- * Asks the sidecar, while the robot is idle, whether it has something to say:
- * GET /v1/robot/pending, say the first item, then POST /v1/robot/ack.
- * An item that cannot be said now is acked "skipped" so the sidecar can drop or retry it.
- * The sidecar owns every rule (quiet hours, limits, "ne me dérange pas"); the app only says.
- */
+/** At rest, asks the sidecar whether there is something to say first (a reminder, a follow-up). A network error does not interrupt anything: we simply say nothing this time. */
 class InitiativePoller(
     private val fetch: () -> String?,
     private val ack: (id: String, status: String) -> Unit,
@@ -18,7 +14,7 @@ class InitiativePoller(
     private val say: (String) -> Unit,
     private val onMood: (String) -> Unit = {},
 ) {
-    /** Returns the item spoken, or null. Never throws: a network error just means nothing to say. */
+    /** Looks up an initiative, has it spoken, and marks it as handled. Returns the spoken item, or nothing. */
     fun poll(): Initiative? {
         if (!idle()) return null
         val raw = try {
@@ -42,6 +38,7 @@ class InitiativePoller(
         return item
     }
 
+    /** Tells the sidecar that the initiative was spoken (or dropped), without failing the turn on an error. */
     private fun safeAck(id: String, status: String) {
         try {
             ack(id, status)
@@ -50,7 +47,7 @@ class InitiativePoller(
     }
 
     companion object {
-        /** Reads {"items":[{"id":…,"kind":…,"text":…}, …]} without a JSON library. */
+        /** Reads the list of initiatives in the sidecar reply, without a JSON library. */
         fun parse(raw: String): List<Initiative> {
             val start = raw.indexOf("\"items\"")
             if (start < 0) return emptyList()
@@ -75,7 +72,7 @@ class InitiativePoller(
             return out
         }
 
-        /** The robot mood label ({"mood":{"label":"boudeur",…}}), or null when the sidecar sends none. */
+        /** Reads the robot’s mood in the same reply, or nothing if the sidecar does not send one. */
         fun parseMood(raw: String): String? {
             val at = raw.indexOf("\"mood\"")
             if (at < 0) return null
@@ -86,6 +83,7 @@ class InitiativePoller(
             return field(raw.substring(open, close + 1), "label")?.takeIf { it.isNotBlank() }
         }
 
+        /** Reads a text field in a simple JSON object. */
         private fun field(obj: String, key: String): String? {
             val marker = "\"$key\""
             var at = obj.indexOf(marker)
@@ -96,7 +94,7 @@ class InitiativePoller(
             return if (rest.startsWith("\"")) jsonUnquote(rest) else null
         }
 
-        /** Index of the brace closing the object at [open], skipping strings. */
+        /** Finds the end of a JSON object, taking quoted texts into account. */
         private fun objectEnd(s: String, open: Int): Int {
             var depth = 0
             var inString = false

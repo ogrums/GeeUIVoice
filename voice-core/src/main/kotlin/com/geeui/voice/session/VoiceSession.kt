@@ -1,3 +1,4 @@
+/** One conversation turn: direct commands first, then chat, voice, face, and the return to rest. */
 package com.geeui.voice.session
 
 import com.geeui.voice.bus.IDLE_FACE
@@ -22,12 +23,10 @@ import com.geeui.voiceemo.EmotionTurn
 import com.geeui.voiceemo.Mood
 import com.geeui.voiceemo.TextAffect
 
+/** Where the conversation is: at rest, listening, or speaking. */
 enum class Dialogue { Idle, Listening, Speaking }
 
-/**
- * One spoken turn. A known phrase hits the robot and does not call the LLM
- * or the emotion pose. Otherwise the answer is spoken in one clip.
- */
+/** Runs a full turn: known commands first (“avance”), a photo if we are asked to look, a Hermes task if one is handed over, otherwise chat, pose, speech, then back to rest. */
 class VoiceSession(
     private val bus: RobotBus,
     private val tts: TextToSpeech,
@@ -59,13 +58,14 @@ class VoiceSession(
     private val speaker: () -> String = { "" },
 ) {
     private val skills = SkillRouter(bus, charging)
-    /** Walk or go home, waiting for « oui ». */
+    /** Action waiting for a “oui” (walk forward or go home). */
     private var pending: RobotAction? = null
     private var pendingAt = 0L
+    /** Current state of the conversation (rest, listen, speak). */
     var state: Dialogue = Dialogue.Idle
         private set
 
-    /** Takes the photo for a vision phrase and attaches it to the next chat turn. */
+    /** If the sentence asks to look, takes a photo and attaches it to the next chat turn. If the camera fails, the model is told not to invent what it sees. */
     private fun look(text: String): String {
         val shoot = camera ?: return text
         if (!VisionIntent.wants(text)) return text
@@ -79,6 +79,7 @@ class VoiceSession(
         return text
     }
 
+    /** Handles a user sentence and returns the text that was spoken (or a short confirmation). This is the heart of a turn. */
     fun onUserText(text: String): String {
         val hello = try {
             greeting()
@@ -264,8 +265,10 @@ class VoiceSession(
         return whole
     }
 
+    /** True if this person is allowed to do this kind of action (list from the sidecar, or everyone if the list is missing). */
     private fun allowed(kind: String): Boolean = allowedActions()?.contains(kind) ?: true
 
+    /** Starts the action, or first asks for confirmation to walk and go home, or politely refuses if it is not allowed. */
     private fun act(action: RobotAction) {
         when {
             !allowed(action.kind) -> say(REFUSED)
@@ -278,6 +281,7 @@ class VoiceSession(
         }
     }
 
+    /** Really runs the action (a command or a light). */
     private fun run(action: RobotAction) {
         val hit = action.hit
         if (hit != null) {
@@ -328,7 +332,7 @@ class VoiceSession(
         return whole
     }
 
-    /** Kokoro reads '*' and emoji aloud. Keep letters, spaces and normal punctuation. */
+    /** Cleans the text before speaking it: emojis and some symbols would be spelled out, so only letters, spaces, and usual punctuation are kept. Internal sidecar tags are never spoken. */
     private fun spoken(raw: String): String {
         // Sidecar tags such as [rappel:2026-11-10T19:30|linge] are read by the sidecar, never spoken.
         var s = raw.replace(Regex("\\[[a-zA-Z_]+:[^\\]\\n]{0,120}]"), "")
@@ -351,7 +355,7 @@ class VoiceSession(
         const val REFUSED = "Je n'ai pas le droit de faire ça pour toi."
         private val NO = Regex("^\\W*(non|nan|stop|attends|annule|pas maintenant)\\b", RegexOption.IGNORE_CASE)
 
-        /** Local phrase skill → action kind, for allowed_actions. */
+        /** Turns a local command (walk forward, volume, and so on) into an action type, to check permissions. */
         fun kindOf(skill: String): String = when (skill) {
             "actin" -> "move"
             "goHome" -> "home"

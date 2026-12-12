@@ -1,15 +1,13 @@
+/** Accepted phrases for the “Hey Dobby” wake word, and the required confidence. */
 package com.geeui.voice.session
 
-/**
- * Closed-grammar phrases for Vosk small FR 0.22, tuned on Phonon « Hey Dobby »
- * clips (Noémie / Hélène, 13 Nov 2026). « dobi » is not in the lexicon.
- * Bare « dobby » is accepted only with a high confidence, to limit false wakes.
- */
+/** Phrases the local recognizer is allowed to hear for “Hey Dobby”, tuned on recordings of the Phonon voice. “dobi” is not in the dictionary. A bare “dobby” is accepted only if it is very sure, to limit false wakes. */
 object DobbyPhrase {
-    /** JSON array passed to the Vosk [KaldiRecognizer] grammar constructor. */
+    /** Closed list of phrases sent to the recognizer (including a wildcard for the unknown). */
     const val GRAMMAR =
         """["hey dobby", "hé dobby", "et dobby", "salut dobby", "dobby", "[unk]"]"""
 
+    /** The accepted wake phrases. */
     val PHRASES: Set<String> = setOf(
         "hey dobby",
         "hé dobby",
@@ -18,14 +16,16 @@ object DobbyPhrase {
         "dobby",
     )
 
-    /** Minimum confidence on the word « dobby » for a two-word phrase. */
+    /** Minimum confidence on the word “dobby” in a two-word phrase. */
     const val MIN_DOBBY_CONF = 0.55f
 
-    /** Bare « dobby » needs a higher bar: it is shorter and easier to invent. */
+    /** Higher threshold for a bare “dobby”, which is shorter and easier to invent. */
     const val MIN_BARE_CONF = 0.85f
 
+    /** Decision: accepted or not, the normalized phrase, and the reason (unknown, not a phrase, not sure enough, accepted). */
     data class Verdict(val accepted: Boolean, val phrase: String, val reason: String)
 
+    /** Cleans the text (lowercase, accents, punctuation) so it can be compared to the planned phrases. */
     fun normalize(raw: String): String =
         raw.lowercase()
             .replace('\u00c9', 'é')
@@ -34,10 +34,7 @@ object DobbyPhrase {
             .replace(Regex("\\s+"), " ")
             .trim()
 
-    /**
-     * [dobbyConf] is the confidence of the word « dobby » when Vosk reports
-     * word-level scores. [minWordConf] is only used if [dobbyConf] is missing.
-     */
+    /** Says whether this recognition is a real wake. You can provide the confidence of the word “dobby”, or otherwise a global confidence. */
     fun consider(
         text: String,
         dobbyConf: Float? = null,
