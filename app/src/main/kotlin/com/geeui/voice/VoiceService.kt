@@ -45,6 +45,7 @@ class VoiceService : Service() {
     /** Extra "face_recog" = "on" : reconnaissance des visages au mot de réveil (off par défaut). */
     private var faceRecog = false
     private var faceThreshold = ""
+    private var followUpListen = com.geeui.voice.session.FollowUpListen.DEFAULT
 
     /** Unused: this service does not bind to another screen this way. */
     override fun onBind(intent: Intent?): IBinder? = null
@@ -125,12 +126,14 @@ class VoiceService : Service() {
             }
             intent.getStringExtra("face_backend")?.let { RuxFaceLink.backend = com.geeui.voice.bus.FaceBackend.parse(it) }
             intent.getStringExtra("shutter_fx")?.let { RuxFaceLink.shutterFx = com.geeui.voice.bus.ShutterFx.parse(it) }
+            intent.getStringExtra("follow_up_listen")?.let { followUpListen = it }
             loop?.stop()
             loop = VoiceLoop(
                 AidlBus(this), host, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,
                 sidecar, cosyModel, phonon, phononVoice, initiative, listenMode, wakeWord,
                 listenFace, thinkFace, backendFace, idleFaces, idleInterval, vision, dobbyGate,
                 hermes, hermesToken, faceRecog, faceThreshold,
+                followUpListen,
             )
             loop?.start()
             VoiceHud.running = true

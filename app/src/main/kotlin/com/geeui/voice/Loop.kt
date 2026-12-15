@@ -77,6 +77,8 @@ class VoiceLoop(
     faceRecognition: Boolean = false,
     /** SFace cosine threshold; blank = [com.geeui.voice.face.FaceStore.DEFAULT_THRESHOLD]. */
     faceThreshold: String = "",
+    /** Seconds the mic stays open after each reply (follow_up_listen). "0"/"off" = old behaviour. */
+    followUpListen: String = com.geeui.voice.session.FollowUpListen.DEFAULT,
 ) {
     private val camera = if (vision) RobotCamera(audio) else null
     /** One photo per accepted wake, never stored; greets a known person before the answer. */
@@ -368,6 +370,8 @@ class VoiceLoop(
             setHudMode("talk")
             EventLog.add("answer=$it")
             writeLastTurn()
+            // onAnswer runs after tts.speak() returned, i.e. after the last clip really ended.
+            if (!session.awaitsAnswer()) armAfterReply(it)
         }
         live.onListen = {
             if (!hearSpeech) EventLog.add("speech start peak=$hearPeak")
@@ -992,6 +996,7 @@ class VoiceLoop(
 
     /** True once the mic has been kept open for the answer to the current question of ours. */
     @Volatile private var followUpArmed = false
+    private val followUpListenMs = com.geeui.voice.session.FollowUpListen.parseMs(followUpListen)
 
     /**
      * The robot asked something (« comment tu t'appelles ? ») and finished speaking. The mic deadline
@@ -999,6 +1004,26 @@ class VoiceLoop(
      * was never heard (needed a new « Hey Dobby »). Keep the mic [ListenPolicy.DEFAULT_IDLE_MS]
      * from now and show the listen face: it is the user's turn.
      */
+    /**
+     * After any reply (setting follow_up_listen, default 8 s): the mic deadline counted from the
+     * wake, so a turn longer than 12 s gave the mic back to Lex as soon as the reply ended, and
+     * even a short turn left only the remainder. Keep the mic [followUpListenMs] from the real end
+     * of speech and show the listen face: the user can answer without « Hey Dobby ».
+     */
+    private fun armAfterReply(answer: String) {
+        if (followUpListenMs <= 0L || !policy.useWake) return
+        val kept = policy.holdingMic
+        if (!policy.keepAfterReply(followUpListenMs)) return
+        followUpArmed = true
+        hearSpeech = false
+        hearPeak = 0
+        setHudMode("hear")
+        // The mic may already have been given back to Lex: take it again now, not at the next tick.
+        if (!kept) applyMic()
+        val kind = if (com.geeui.voice.session.FollowUpListen.endsWithQuestion(answer)) "question" else "réponse"
+        EventLog.add("$kind finie : micro gardé ${followUpListenMs} ms" + if (kept) "" else " (repris à Lex)")
+    }
+
     private fun armFollowUp() {
         followUpArmed = true
         policy.onTurnEnded()

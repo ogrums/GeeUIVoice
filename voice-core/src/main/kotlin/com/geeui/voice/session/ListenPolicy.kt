@@ -160,9 +160,21 @@ class ListenPolicy(
             data.contains("avatar.listening", ignoreCase = true)
 
     /** Call this at the end of a turn, to start the delay before giving the microphone back. */
-    fun onTurnEnded(at: Long = clock()) {
+    fun onTurnEnded(at: Long = clock(), holdMs: Long = idleTimeoutMs) {
         if (!useWake || !holdingMic) return
-        deadline = at + idleTimeoutMs
+        deadline = at + holdMs
+    }
+
+    /**
+     * The robot finished speaking its reply. Unlike [onTurnEnded], takes the microphone back if it
+     * was already given to Lex: the deadline counted from the wake, so after a long turn the mic
+     * could be gone right after the reply. Keeps it [holdMs] from now.
+     */
+    fun keepAfterReply(holdMs: Long, at: Long = clock()): Boolean {
+        if (!useWake || holdMs <= 0L) return false
+        holdingMic = true
+        deadline = at + holdMs
+        return true
     }
 
     /** Called regularly: if the robot has been at rest long enough, gives the microphone back and returns true. */
