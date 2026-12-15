@@ -124,6 +124,7 @@ class VoiceService : Service() {
                 EventLog.add("visage : service démarré sans l'écran GeeUIVoice au premier plan ; si Android bloque la caméra, ouvrir l'écran une fois")
             }
             intent.getStringExtra("face_backend")?.let { RuxFaceLink.backend = com.geeui.voice.bus.FaceBackend.parse(it) }
+            intent.getStringExtra("shutter_fx")?.let { RuxFaceLink.shutterFx = com.geeui.voice.bus.ShutterFx.parse(it) }
             loop?.stop()
             loop = VoiceLoop(
                 AidlBus(this), host, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,

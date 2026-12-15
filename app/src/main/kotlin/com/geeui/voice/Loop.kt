@@ -81,7 +81,14 @@ class VoiceLoop(
     private val camera = if (vision) RobotCamera(audio) else null
     /** One photo per accepted wake, never stored; greets a known person before the answer. */
     private val faces = if (faceRecognition) {
-        com.geeui.voice.face.FaceRecognizer(audio, com.geeui.voice.face.FaceStore.parseThreshold(faceThreshold))
+        com.geeui.voice.face.FaceRecognizer(audio, com.geeui.voice.face.FaceStore.parseThreshold(faceThreshold)).also { rec ->
+            rec.shutter = object : com.geeui.voice.face.FaceRecognizer.ShutterHook {
+                override fun enabled() = RuxFaceLink.shutterOn(audio)
+                override fun begin(countdown: Int, shots: Int) = RuxFaceLink.shutterBegin(audio, countdown, shots)
+                override fun shot(n: Int, of: Int) = RuxFaceLink.shutterShot(audio, n, of)
+                override fun end() = RuxFaceLink.shutterEnd(audio)
+            }
+        }
     } else null
     private val appContext = audio
     private val client = LemonadeClient(
@@ -132,7 +139,12 @@ class VoiceLoop(
         camera = camera?.let { cam ->
             {
                 VoiceHud.line = "je regarde…"
-                val jpeg = cam.snapshot()
+                // "Photo taken" animation (setting shutter_fx): begin now, shot at the real capture, end only if no photo was taken.
+                val fx = RuxFaceLink.shutterOn(audio)
+                var shotDone = false
+                if (fx) RuxFaceLink.shutterBegin(audio, 0, 1)
+                val jpeg = cam.snapshot(if (fx) ({ shotDone = true; RuxFaceLink.shutterShot(audio, 1, 1) }) else null)
+                if (fx && !shotDone) RuxFaceLink.shutterEnd(audio)
                 VoiceHud.diag = if (jpeg == null) "caméra : ${cam.lastError}" else "photo ${jpeg.size / 1024} Ko"
                 jpeg
             }
@@ -371,6 +383,7 @@ class VoiceLoop(
         live.allowBargeIn = {
             !wavTestBusy.get() && !VoiceHud.playing &&
                 System.currentTimeMillis() >= VoiceHud.hearAfter &&
+                !RuxFaceLink.sfx.muted(System.currentTimeMillis()) &&   // sfxUntil: ignore the shutter click
                 VoiceHud.mode != "think" && VoiceHud.mode != "talk"
         }
         live.worker = { job -> turns.execute(job) }
