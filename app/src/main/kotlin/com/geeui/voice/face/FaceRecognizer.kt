@@ -87,9 +87,14 @@ class FaceRecognizer(
         if (clean.isEmpty()) return@submit 0 to "nom vide"
         var added = 0
         var last = ""
+        // "Photo taken" animation (setting shutter_fx): begin, a 3 s countdown, then one message per real capture.
+        val fx = shutter?.takeIf { it.enabled() }
+        var taken = 0
+        fx?.begin(com.geeui.voice.bus.ShutterTiming.COUNTDOWN_S, shots)
+        if (fx != null) SystemClock.sleep(com.geeui.voice.bus.ShutterTiming.FIRST_SHOT_DELAY_MS)
         repeat(shots) { i ->
-            if (i > 0) SystemClock.sleep(SHOT_GAP_MS)
-            val look = embedLargest()
+            if (i > 0) SystemClock.sleep(if (fx != null) com.geeui.voice.bus.ShutterTiming.SHOT_GAP_MS else SHOT_GAP_MS)
+            val look = embedLargest(onCapture = if (fx != null) ({ taken++; fx.shot(taken, shots) }) else null)
             if (look.embedding != null) {
                 store.enroll(clean, look.embedding)
                 added++
@@ -98,6 +103,7 @@ class FaceRecognizer(
             }
             look.timing?.let { Log.i(TAG, "enrôlement $clean ${i + 1}/$shots : ${it.summary()}") }
         }
+        if (fx != null && taken < shots) fx.end()   // stopped before the last photo: the face must come back
         if (added > 0) saveGallery()
         added to last
     }.get(30, TimeUnit.SECONDS)
@@ -137,11 +143,24 @@ class FaceRecognizer(
         val timing: FaceTiming?,
     )
 
-    private fun embedLargest(): Look {
+    /** Link to the "photo taken" animation, set by the loop. Null or disabled = enrollment as before. */
+    @Volatile var shutter: ShutterHook? = null
+
+    /** What the enrollment tells the animation. [enabled] is checked at the start of each enrollment. */
+    interface ShutterHook {
+        fun enabled(): Boolean
+        fun begin(countdown: Int, shots: Int)
+        fun shot(n: Int, of: Int)
+        fun end()
+    }
+
+    /** [onCapture] is called when the camera frame is really in hand (before detection). */
+    private fun embedLargest(onCapture: (() -> Unit)? = null): Look {
         val start = SystemClock.elapsedRealtime()
         val eng = engineOrNull() ?: return Look(null, loadError, 0, 0, null)
         val frame = camera.grab()
             ?: return Look(null, "caméra : ${camera.lastError}", 0, SystemClock.elapsedRealtime() - start, null)
+        try { onCapture?.invoke() } catch (_: Exception) { }
         val bitmap = frame.bitmap
         try {
             val t0 = SystemClock.elapsedRealtime()

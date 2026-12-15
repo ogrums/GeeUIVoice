@@ -106,6 +106,7 @@ class VoiceActivity : Activity() {
         debug = debugLaunch(intent.getStringExtra("mode"), intent.getStringExtra("debug"))
         VoiceHud.debugScreen = debug
         RuxFaceLink.backend = com.geeui.voice.bus.FaceBackend.parse(VoiceSettings.effective(this, intent)["face_backend"])
+        RuxFaceLink.shutterFx = com.geeui.voice.bus.ShutterFx.parse(VoiceSettings.effective(this, intent)["shutter_fx"])
         bus = AidlBus(this)
         // The robot ROM has no autofill service: AutofillManager throws a NullPointerException
         // (IAutoFillManager null) as soon as an EditText becomes visible. Keep every view out of it.

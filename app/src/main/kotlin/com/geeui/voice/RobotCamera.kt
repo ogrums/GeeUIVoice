@@ -33,12 +33,13 @@ class RobotCamera(
      * One camera user at a time in this app (vision photo and face look at wake). A face
      * session still open from the wake is closed first.
      */
-    fun snapshot(): ByteArray? = synchronized(CameraLock) {
+    fun snapshot(onCapture: (() -> Unit)? = null): ByteArray? = synchronized(CameraLock) {
         com.geeui.voice.face.FaceCamera.releaseActive()
-        snapshotLocked()
+        snapshotLocked(onCapture)
     }
 
-    private fun snapshotLocked(): ByteArray? {
+    /** [onCapture] is called at the moment the kept frame arrives (the real photo), before the picture is returned. */
+    private fun snapshotLocked(onCapture: (() -> Unit)?): ByteArray? {
         lastError = ""
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             lastError = "permission caméra"
@@ -69,6 +70,7 @@ class RobotCamera(
                     val bytes = ByteArray(buffer.remaining())
                     buffer.get(bytes)
                     result.set(bytes)
+                    try { onCapture?.invoke() } catch (_: Exception) { }
                     done.countDown()
                 }
             } finally {

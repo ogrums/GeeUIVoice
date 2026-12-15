@@ -7,12 +7,20 @@ import android.os.SystemClock
 import android.util.Log
 import com.geeui.voice.bus.FaceBackend
 import com.geeui.voice.bus.RuxFaceProtocol
+import com.geeui.voice.bus.SfxMute
+import com.geeui.voice.bus.ShutterFx
 
 /** Drives RuxFace from GeeUIVoice. If RuxFace is not installed, everything stays as before (GeeUIFace videos). Its presence is checked at most every 10 seconds. */
 object RuxFaceLink {
     private const val TAG = "GeeUIVoiceRux"
 
     @Volatile var backend: FaceBackend = FaceBackend.GEEUIFACE
+
+    /** Setting shutter_fx: OFF (default) = no "photo taken" animation; VIDEO / IA = the animation and its sound, played by RuxFace. */
+    @Volatile var shutterFx: ShutterFx = ShutterFx.OFF
+
+    /** Until when the microphone must ignore the shutter sound (sfxUntil); read by the listening loop. */
+    val sfx = SfxMute()
 
     @Volatile private var installed = false
     @Volatile private var checkedAt = -1L
@@ -78,6 +86,39 @@ object RuxFaceLink {
             checkedAt = -1L   // re-check installation next time
         }
     }
+
+    /** True if the animation can run: RuxFace is the face, installed, and the setting is not off. */
+    fun shutterOn(context: Context): Boolean = shutterFx != ShutterFx.OFF && active(context)
+
+    /** The animation starts (eyes become the shutter icon, then [countdown] seconds are counted, 0 = none). RuxFace plays the closing sound. */
+    fun shutterBegin(context: Context, countdown: Int, shots: Int) {
+        val fx = shutterFx
+        if (fx == ShutterFx.OFF) return
+        sfx.arm(System.currentTimeMillis(), fx)
+        send(context, shutterIntent("begin", fx).putExtra("countdown", countdown).putExtra("shots", shots))
+        EventLog.add("ruxface obturateur begin countdown=$countdown shots=$shots son=${fx.sound}")
+    }
+
+    /** A photo was really taken just now (number [n] out of [of]): flash and click. The last one starts the return of the face. */
+    fun shutterShot(context: Context, n: Int, of: Int) {
+        val fx = shutterFx
+        if (fx == ShutterFx.OFF) return
+        sfx.shot(System.currentTimeMillis(), fx)
+        send(context, shutterIntent("shot", fx).putExtra("n", n).putExtra("of", of))
+        EventLog.add("ruxface obturateur shot $n/$of sfxUntil=${sfx.sfxUntil}")
+    }
+
+    /** The sequence stops before its last photo (camera failure, cancel): the face comes back. Not needed after the last photo. */
+    fun shutterEnd(context: Context) {
+        val fx = shutterFx
+        if (fx == ShutterFx.OFF) return
+        send(context, shutterIntent("end", fx))
+        EventLog.add("ruxface obturateur end")
+    }
+
+    /** Builds a shutter message; the sound is chosen by the setting and played by RuxFace. */
+    private fun shutterIntent(mode: String, fx: ShutterFx): Intent =
+        Intent(RuxFaceProtocol.ACTION_SHUTTER).putExtra("mode", mode).putExtra("sound", fx.sound)
 
     /** Sends a message to RuxFace. A failure is logged, without crashing the app. */
     private fun send(context: Context, intent: Intent) {

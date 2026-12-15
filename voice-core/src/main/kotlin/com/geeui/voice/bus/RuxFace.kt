@@ -29,6 +29,8 @@ object RuxFaceProtocol {
     const val ACTION_LEVEL = "com.ogrums.ruxface.LEVEL"
     /** Message to set the face in detail (eyes, mouth, an action such as a wink). */
     const val ACTION_PARAMS = "com.ogrums.ruxface.PARAMS"
+    /** Message for the "photo taken" animation (mode begin, shot, end or single; see its manual). */
+    const val ACTION_SHUTTER = "com.ogrums.ruxface.SHUTTER"
     /** Interval between two mouth-volume sends while speaking (40 ms). */
     const val LEVEL_PERIOD_MS = 40L
     /** How long RuxFace keeps a mouth value if no new message arrives (160 ms). */
