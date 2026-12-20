@@ -56,13 +56,13 @@ object ActionTags {
 
     /** Explicit movement wording in the user's sentence (French or English). Bare "pas" is never enough: "je ne sais pas" must not walk. */
     private val MOVE_INTENT = Regex(
-        "(?U)\\b(avan[cç]\\w*|recul\\w*|boug\\w*|march\\w*|d[ée]pla[cç]\\w*|viens|venir|approch\\w*|[ée]loign\\w*|" +
-            "(un|quelques|deux|trois) pas|forward|backward|back|move|walk|come here|tout droit)\\b",
+        "(?<![\\p{L}\\d_])(avan[cç][\\p{L}\\d_]*|recul[\\p{L}\\d_]*|boug[\\p{L}\\d_]*|march[\\p{L}\\d_]*|d[ée]pla[cç][\\p{L}\\d_]*|viens|venir|approch[\\p{L}\\d_]*|[ée]loign[\\p{L}\\d_]*|" +
+            "(un|quelques|deux|trois) pas|forward|backward|back|move|walk|come here|tout droit)(?![\\p{L}\\d_])",
         RegexOption.IGNORE_CASE,
     )
     /** Explicit go-home / recharge wording in the user's sentence. */
     private val HOME_INTENT = Regex(
-        "(?U)\\b(base|r?e?charg\\w*|recharg\\w*|station|socle|dock\\w*|rentr\\w*|maison|dodo|repos\\w*|home)\\b",
+        "(?<![\\p{L}\\d_])(base|r?e?charg[\\p{L}\\d_]*|recharg[\\p{L}\\d_]*|station|socle|dock[\\p{L}\\d_]*|rentr[\\p{L}\\d_]*|maison|dodo|repos[\\p{L}\\d_]*|home)(?![\\p{L}\\d_])",
         RegexOption.IGNORE_CASE,
     )
 

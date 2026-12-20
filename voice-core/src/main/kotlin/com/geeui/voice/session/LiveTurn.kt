@@ -55,14 +55,20 @@ class LiveTurn(
                 onThink()
                 val pcm = event.pcm
                 worker {
-                    val text = stt.transcribe(pcm16ToWav(pcm, sampleRate), sampleRate).trim()
-                    if (text.isEmpty() || isErrorText(text)) {
+                    // Any unexpected failure in a turn must not leave the face stuck on "thinking" nor kill the service.
+                    try {
+                        val text = stt.transcribe(pcm16ToWav(pcm, sampleRate), sampleRate).trim()
+                        if (text.isEmpty() || isErrorText(text)) {
+                            onIdle()
+                            return@worker
+                        }
+                        onUserText(text)
+                        val answer = session.onUserText(text)
+                        if (answer.isNotEmpty()) onAnswer(answer)
+                    } catch (t: Throwable) {
+                        System.err.println("LiveTurn: turn failed: " + t)
                         onIdle()
-                        return@worker
                     }
-                    onUserText(text)
-                    val answer = session.onUserText(text)
-                    if (answer.isNotEmpty()) onAnswer(answer)
                 }
             }
         }
