@@ -83,4 +83,88 @@ class ActionTagsTest {
         session.onUserText("plus fort")
         assertTrue(bus.events.any { it.contains("SetVolume") })
     }
+
+    @Test
+    fun intentGuardMatchesOnlyExplicitWording() {
+        for (t in listOf("Avance un peu", "Recule", "Viens ici", "Fais deux pas", "bouge", "approche-toi", "éloigne-toi", "come here", "walk forward")) {
+            assertTrue(ActionTags.intended("move", t), t)
+        }
+        for (t in listOf("Quel temps fait-il ?", "Je ne sais pas trop", "Tu vas bien ?", "pas mal", "c'est pas grave", "Rentre à la base")) {
+            assertFalse(ActionTags.intended("move", t), t)
+        }
+        for (t in listOf("Rentre à la base", "Va te recharger", "va sur ta station", "au dodo", "go home")) {
+            assertTrue(ActionTags.intended("home", t), t)
+        }
+        for (t in listOf("Quel temps fait-il ?", "Je ne sais pas trop", "Tu vas bien ?", "Avance un peu")) {
+            assertFalse(ActionTags.intended("home", t), t)
+        }
+        assertTrue(ActionTags.intended("light", "Tu vas bien ?"))
+    }
+
+    @Test
+    fun strayMoveOrHomeTagIsDroppedSilently() {
+        val cases = listOf(
+            "Quel temps fait-il ?" to "Il fait beau. [move:forward]",
+            "Je ne sais pas trop" to "Pas de souci. [move:back]",
+            "Tu vas bien ?" to "Très bien, merci ! [home]",
+        )
+        for ((user, reply) in cases) {
+            val bus = RecordingBus()
+            val tts = EchoTts()
+            val clock = Clock()
+            val chat = Says(reply)
+            val session = VoiceSession(bus, tts, chat, pause = {}, now = { clock.t })
+            session.onUserText(user)
+            assertFalse(tts.spoken.any { it.contains(VoiceSession.ASK) }, tts.spoken.toString())
+            assertFalse(tts.spoken.any { it.contains("[") }, tts.spoken.toString())
+            assertTrue(tts.spoken.last().startsWith("fr:" + reply.substringBefore(" [")), tts.spoken.toString())
+            // No pendingAction: a "oui" now must not move or go home.
+            clock.t += 2_000
+            chat.reply = "D'accord."
+            session.onUserText("oui")
+            assertFalse(bus.events.any { it.startsWith("motion") || it.contains("自动回充") }, bus.events.toString())
+        }
+    }
+
+    @Test
+    fun explicitRequestsStillAskThenRun() {
+        val cases = listOf(
+            "Avance un peu" to "J'avance. [move:forward]",
+            "Peux-tu reculer un peu ?" to "Je recule. [move:back]", // bare "Recule" is a local phrase, it never reaches the model
+            "Viens ici" to "J'arrive. [move:forward]",
+            "Fais deux pas" to "C'est parti. [move:forward]",
+            "Rentre à la base" to "Je rentre. [home]",
+            "Va te recharger" to "Je vais me recharger. [home]",
+        )
+        for ((user, reply) in cases) {
+            val bus = RecordingBus()
+            val tts = EchoTts()
+            val clock = Clock()
+            val session = VoiceSession(bus, tts, Says(reply), pause = {}, now = { clock.t })
+            session.onUserText(user)
+            assertEquals("fr:" + VoiceSession.ASK, tts.spoken.lastOrNull(), user + " " + bus.events)
+            assertFalse(bus.events.any { it.startsWith("motion") || it.contains("自动回充") }, user)
+            clock.t += 2_000
+            session.onUserText("oui")
+            if (reply.endsWith("[home]")) {
+                assertTrue(bus.events.any { it.contains("自动回充") }, user + ": " + bus.events)
+            } else {
+                assertTrue(bus.events.any { it.startsWith("motion") }, user + ": " + bus.events)
+            }
+        }
+    }
+
+    @Test
+    fun otherActionsAreNotFiltered() {
+        val bus = RecordingBus()
+        val tts = EchoTts()
+        val session = VoiceSession(bus, tts, Says("Voilà. [light:blue]"), pause = {})
+        session.onUserText("Tu vas bien ?")
+        assertTrue(bus.events.any { it.startsWith("light") && it.contains("3") }, bus.events.toString())
+        VoiceSession(bus, tts, Says("Plus fort. [volume:up]"), pause = {}).onUserText("Quel temps fait-il ?")
+        assertTrue(bus.events.any { it.contains("SetVolume") }, bus.events.toString())
+        VoiceSession(bus, tts, Says("Clic ! [photo]"), pause = {}).onUserText("Je ne sais pas trop")
+        assertFalse(tts.spoken.any { it.contains(VoiceSession.ASK) }, tts.spoken.toString())
+        assertFalse(tts.spoken.any { it.contains("[photo]") }, tts.spoken.toString())
+    }
 }

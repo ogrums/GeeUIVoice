@@ -165,7 +165,9 @@ class VoiceSession(
         if (isPlaceholderReply(ActionTags.split(rawAnswer).first)) {
             return say(NO_ANSWER)
         }
-        val (withoutActions, actions) = ActionTags.split(rawAnswer)
+        val (withoutActions, taggedActions) = ActionTags.split(rawAnswer)
+        // Guard: a [move:…] or [home] tag only counts if the user really asked to move or go home.
+        val actions = ActionTags.keepIntended(taggedActions, text)
         // Always look at a trailing emoji, even when a [happy] tag is already present.
         // Previously a leading tag skipped the cue, and a tag alone stayed under the
         // fusion threshold, so a reply like "[happy] 😄" left the face at h0059.

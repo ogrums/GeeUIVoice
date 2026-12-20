@@ -54,6 +54,32 @@ object ActionTags {
         return clean.replace(Regex("[ \\t]{2,}"), " ").trim() to actions
     }
 
+    /** Explicit movement wording in the user's sentence (French or English). Bare "pas" is never enough: "je ne sais pas" must not walk. */
+    private val MOVE_INTENT = Regex(
+        "(?U)\\b(avan[cç]\\w*|recul\\w*|boug\\w*|march\\w*|d[ée]pla[cç]\\w*|viens|venir|approch\\w*|[ée]loign\\w*|" +
+            "(un|quelques|deux|trois) pas|forward|backward|back|move|walk|come here|tout droit)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+    /** Explicit go-home / recharge wording in the user's sentence. */
+    private val HOME_INTENT = Regex(
+        "(?U)\\b(base|r?e?charg\\w*|recharg\\w*|station|socle|dock\\w*|rentr\\w*|maison|dodo|repos\\w*|home)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** True if the user's own sentence explicitly asks for this kind of action. Only move and home are checked; other kinds always pass. */
+    fun intended(kind: String, userText: String): Boolean {
+        val t = userText.replace('’', '\'')
+        return when (kind) {
+            "move" -> MOVE_INTENT.containsMatchIn(t)
+            "home" -> HOME_INTENT.containsMatchIn(t)
+            else -> true
+        }
+    }
+
+    /** Drops move/home actions the user did not ask for (the small model sometimes appends them to ordinary replies). The tags stay removed from the spoken text either way. */
+    fun keepIntended(actions: List<RobotAction>, userText: String): List<RobotAction> =
+        actions.filter { intended(it.kind, userText) }
+
     /** Pattern that recognizes a confirmation (oui, vas-y, d'accord, ok, and so on). */
     private val YES = Regex("^\\W*(oui|ouais|vas[- ]y|d'accord|ok|okay|go|yes|allez)\\b", RegexOption.IGNORE_CASE)
 
