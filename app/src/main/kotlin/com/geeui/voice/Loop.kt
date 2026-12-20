@@ -183,6 +183,12 @@ class VoiceLoop(
     private val vadThreshold = vad.threshold
     private var turns: ExecutorService = newTurns()
     private var ticker: ScheduledExecutorService = newTicker()
+    private val gazeTracker = com.geeui.voice.face.GazeTracker()
+    private val gazeBusy = AtomicBoolean(false)
+    @Volatile private var gazeWasActive = false
+    private var gazeWorker: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "geeui-gaze").apply { isDaemon = true }
+    }
     private val poller = com.geeui.voice.session.InitiativePoller(
         fetch = { fetchPending() },
         ack = { id, status ->
@@ -200,6 +206,10 @@ class VoiceLoop(
             session.say(text)
         },
         onMood = { label -> restFace(label) },
+        onMoodVector = { mv ->
+            com.geeui.voiceemo.EmotionProsody.moodEnergy = mv.energy
+            if (RuxFaceLink.active(appContext)) RuxFaceLink.mood(appContext, mv.energy, mv.valence, mv.curiosity)
+        },
     )
     /** Updates the rest face from the mood sent by the sidecar. */
     private fun restFace(label: String) {
@@ -403,6 +413,13 @@ class VoiceLoop(
         scheduleLoopTick(500)
         // RuxFace backend: the dialogue face goes to RuxFace (every 100 ms, only when it changes)
         ticker.scheduleWithFixedDelay({ ruxFaceTick() }, 0, 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // Windowed eye contact (3-4 Hz on NPU): active only during dialogue, camera closed at rest.
+        if (faces != null) {
+            if (gazeWorker.isShutdown) {
+                gazeWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "geeui-gaze").apply { isDaemon = true } }
+            }
+            ticker.scheduleWithFixedDelay({ gazeTick() }, 300, 300, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
         if (RuxFaceLink.active(appContext) && !VoiceHud.debugScreen) RuxFaceLink.front(appContext, force = true)
         hookLexWake()
         prepareDobby()
@@ -534,6 +551,8 @@ class VoiceLoop(
         wantDobby.set(false)
         synchronized(dobbyLock) { dobbyLock.notifyAll() }
         ticker.shutdownNow()
+        gazeWorker.shutdownNow()
+        faces?.releaseCamera()
         turns.shutdownNow()
         try {
             turns.awaitTermination(500, TimeUnit.MILLISECONDS)
@@ -735,6 +754,34 @@ class VoiceLoop(
     private val faceDirector = com.geeui.voice.bus.FaceDirector()
 
     /** In RuxFace mode, regularly sends the face that matches the current step (only if it has changed, plus a reminder from time to time). */
+    /** Runs one YuNet gaze tick during active dialogue only; closes the camera as soon as idle. */
+    private fun gazeTick() {
+        val rec = faces ?: return
+        val inDialogue = running.get() && RuxFaceLink.active(appContext) &&
+            (VoiceHud.mode in setOf("hear", "think", "talk") || VoiceHud.playing)
+        if (!inDialogue) {
+            if (gazeWasActive) {
+                gazeWasActive = false
+                gazeTracker.reset()
+                gazeWorker.execute { rec.releaseCamera() }
+            }
+            return
+        }
+        gazeWasActive = true
+        if (!gazeBusy.compareAndSet(false, true)) return
+        gazeWorker.execute {
+            try {
+                val found = rec.detectGazeTarget() ?: return@execute
+                val (box, w, h) = found
+                val pt = gazeTracker.update(box, w, h, android.os.SystemClock.elapsedRealtime()) ?: return@execute
+                RuxFaceLink.gaze(appContext, pt.gx, pt.gy)
+            } catch (_: Exception) {
+            } finally {
+                gazeBusy.set(false)
+            }
+        }
+    }
+
     private fun ruxFaceTick() {
         try {
             if (!running.get() || !RuxFaceLink.active(appContext)) return

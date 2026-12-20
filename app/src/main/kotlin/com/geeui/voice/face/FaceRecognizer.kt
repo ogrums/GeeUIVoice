@@ -116,6 +116,33 @@ class FaceRecognizer(
         return last.name?.takeIf { now() - last.at <= maxAgeMs }
     }
 
+    /**
+     * Lightweight YuNet-only look for eye contact (~28 ms on NPU, no SFace embedding).
+     * Skips immediately if wake recognition or enrollment is running, and shares CameraLock
+     * with RobotCamera so on-demand photos are never blocked.
+     */
+    fun detectGazeTarget(): Triple<FaceBox, Int, Int>? {
+        if (busy.get()) return null
+        val eng = engineOrNull() ?: return null
+        val frame = camera.grab() ?: return null
+        val bitmap = frame.bitmap
+        return try {
+            val w = bitmap.width
+            val h = bitmap.height
+            val best = eng.detect(bitmap)
+                .filter { it.w >= MIN_FACE_PX && it.h >= MIN_FACE_PX }
+                .maxByOrNull { it.area }
+            best?.let { Triple(it, w, h) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /** Closes the camera session immediately (called when an active dialogue window ends). */
+    fun releaseCamera() {
+        FaceCamera.releaseActive()
+    }
+
     /** One look now, on the face worker (blocks). */
     fun lookNow(): FaceResult = worker.submit<FaceResult> { recognizeOnce() }.get(15, TimeUnit.SECONDS)
 
