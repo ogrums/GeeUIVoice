@@ -17,7 +17,7 @@ class GazeTracker(
     private val deadzone: Float = 0.06f,
     private val alpha: Float = 0.45f,
     private val minDelta: Float = 0.04f,
-    private val minPeriodMs: Long = 250L,
+    private val minPeriodMs: Long = 500L,
 ) {
     private var smoothX = 0f
     private var smoothY = 0f

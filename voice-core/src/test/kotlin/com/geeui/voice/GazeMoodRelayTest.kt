@@ -101,4 +101,14 @@ class GazeMoodRelayTest {
         assertTrue(low.speed < 1.0f && low.speed >= 0.94f)
         assertTrue(low.pitch < 1.0f && low.pitch >= 0.95f)
     }
+
+    @Test
+    fun defaultGazeRateLimitKeepsNpuLoadGentle() {
+        val tracker = GazeTracker()
+        assertNotNull(tracker.update(boxAt(500f, 200f), 640, 480, nowMs = 1000L))
+        // 300 ms later: still rate-limited under the 500 ms default floor
+        assertNull(tracker.update(boxAt(150f, 200f), 640, 480, nowMs = 1300L))
+        // 600 ms later: emitted smoothly
+        assertNotNull(tracker.update(boxAt(150f, 200f), 640, 480, nowMs = 1600L))
+    }
 }

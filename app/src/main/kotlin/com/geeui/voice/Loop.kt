@@ -418,7 +418,7 @@ class VoiceLoop(
             if (gazeWorker.isShutdown) {
                 gazeWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "geeui-gaze").apply { isDaemon = true } }
             }
-            ticker.scheduleWithFixedDelay({ gazeTick() }, 300, 300, java.util.concurrent.TimeUnit.MILLISECONDS)
+            ticker.scheduleWithFixedDelay({ gazeTick() }, 800, 600, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         if (RuxFaceLink.active(appContext) && !VoiceHud.debugScreen) RuxFaceLink.front(appContext, force = true)
         hookLexWake()

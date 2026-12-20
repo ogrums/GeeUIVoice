@@ -122,19 +122,24 @@ class FaceRecognizer(
      * with RobotCamera so on-demand photos are never blocked.
      */
     fun detectGazeTarget(): Triple<FaceBox, Int, Int>? {
-        if (busy.get()) return null
-        val eng = engineOrNull() ?: return null
-        val frame = camera.grab() ?: return null
-        val bitmap = frame.bitmap
+        // Atomic CAS guarantees YuNet gaze NEVER overlaps onWake()/enroll() on the RK3566 NPU.
+        if (!busy.compareAndSet(false, true)) return null
         return try {
-            val w = bitmap.width
-            val h = bitmap.height
-            val best = eng.detect(bitmap)
-                .filter { it.w >= MIN_FACE_PX && it.h >= MIN_FACE_PX }
-                .maxByOrNull { it.area }
-            best?.let { Triple(it, w, h) }
+            val eng = engineOrNull() ?: return null
+            val frame = camera.grab() ?: return null
+            val bitmap = frame.bitmap
+            try {
+                val w = bitmap.width
+                val h = bitmap.height
+                val best = eng.detect(bitmap)
+                    .filter { it.w >= MIN_FACE_PX && it.h >= MIN_FACE_PX }
+                    .maxByOrNull { it.area }
+                best?.let { Triple(it, w, h) }
+            } finally {
+                bitmap.recycle()
+            }
         } finally {
-            bitmap.recycle()
+            busy.set(false)
         }
     }
 
@@ -210,6 +215,7 @@ class FaceRecognizer(
 
     @Volatile private var loadError = ""
 
+    @Synchronized
     private fun engineOrNull(): FaceEngine? {
         engine?.let { return it }
         if (loadError.isNotEmpty()) return null
