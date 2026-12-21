@@ -31,6 +31,12 @@ object RuxFaceProtocol {
     const val ACTION_PARAMS = "com.ogrums.ruxface.PARAMS"
     /** Message for the "photo taken" animation (mode begin, shot, end or single; see its manual). */
     const val ACTION_SHUTTER = "com.ogrums.ruxface.SHUTTER"
+    /** Orthogonal eye-contact target (gx, gy in -1..1, ttl ms, optional micro). Ignored by older RuxFace versions. */
+    const val ACTION_GAZE = "com.ogrums.ruxface.GAZE"
+    /** Orthogonal slow mood vector (energy, valence, curiosity in 0..1). Ignored by older RuxFace versions. */
+    const val ACTION_MOOD = "com.ogrums.ruxface.MOOD"
+    /** Default validity of a gaze update before eyes return smoothly to center (ms). */
+    const val GAZE_TTL_MS = 1500
     /** Interval between two mouth-volume sends while speaking (40 ms). */
     const val LEVEL_PERIOD_MS = 40L
     /** How long RuxFace keeps a mouth value if no new message arrives (160 ms). */
