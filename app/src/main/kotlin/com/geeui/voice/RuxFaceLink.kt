@@ -27,6 +27,9 @@ object RuxFaceLink {
     @Volatile private var lastFace = ""
     @Volatile private var lastFaceAt = 0L
     @Volatile private var lastFrontAt = 0L
+    @Volatile private var lastMoodE = -1f
+    @Volatile private var lastMoodV = -1f
+    @Volatile private var lastMoodC = -1f
 
     /** True if the setting chooses RuxFace and the app is actually installed. */
     fun active(context: Context): Boolean {
@@ -66,6 +69,41 @@ object RuxFaceLink {
     fun params(context: Context, json: String) {
         send(context, Intent(RuxFaceProtocol.ACTION_PARAMS).putExtra("json", json))
         EventLog.add("ruxface params $json")
+    }
+
+    /** Sends an orthogonal eye-contact target (gx, gy in -1..1) without touching the current preset. */
+    fun gaze(
+        context: Context,
+        gx: Float,
+        gy: Float,
+        ttlMs: Int = RuxFaceProtocol.GAZE_TTL_MS,
+        micro: String? = null,
+    ) {
+        val intent = Intent(RuxFaceProtocol.ACTION_GAZE)
+            .putExtra("gx", gx.coerceIn(-1f, 1f))
+            .putExtra("gy", gy.coerceIn(-1f, 1f))
+            .putExtra("ttl", ttlMs)
+        if (!micro.isNullOrBlank()) intent.putExtra("micro", micro)
+        send(context, intent)
+    }
+
+    /** Sends the slow mood vector (0..1) to RuxFace, deduplicated when unchanged. */
+    fun mood(context: Context, energy: Float, valence: Float, curiosity: Float) {
+        val e = energy.coerceIn(0f, 1f)
+        val v = valence.coerceIn(0f, 1f)
+        val c = curiosity.coerceIn(0f, 1f)
+        if (kotlin.math.abs(e - lastMoodE) < 0.02f &&
+            kotlin.math.abs(v - lastMoodV) < 0.02f &&
+            kotlin.math.abs(c - lastMoodC) < 0.02f
+        ) return
+        lastMoodE = e; lastMoodV = v; lastMoodC = c
+        send(
+            context,
+            Intent(RuxFaceProtocol.ACTION_MOOD)
+                .putExtra("energy", e)
+                .putExtra("valence", v)
+                .putExtra("curiosity", c),
+        )
     }
 
     /** Brings RuxFace to the front. At most every 4 seconds, except a forced request (at startup). */
