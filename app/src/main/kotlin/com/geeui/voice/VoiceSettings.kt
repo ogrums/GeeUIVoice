@@ -36,6 +36,7 @@ object VoiceSettings {
         "face_recog" to "off",
         "face_threshold" to "",
         "follow_up_listen" to "8",
+        "tts_stream" to "off",
     )
 
     private val labels = mapOf(
@@ -64,6 +65,7 @@ object VoiceSettings {
         "face_recog" to "Reconnaissance des visages au réveil (off, on ; NPU, rien ne sort du robot)",
         "face_threshold" to "Seuil visage (vide = 0.40, entre 0.2 et 0.9)",
         "follow_up_listen" to "Écoute après chaque réponse, en secondes (défaut 8, 0 ou off = désactivé)",
+        "tts_stream" to "Voix en flux PCM (off = MP3 actuel, on = flux si le serveur envoie du PCM ; repli MP3)",
     )
 
     private val extras = mapOf(
@@ -92,6 +94,7 @@ object VoiceSettings {
         "face_recog" to "face_recog",
         "face_threshold" to "face_threshold",
         "follow_up_listen" to "follow_up_listen",
+        "tts_stream" to "tts_stream",
     )
 
     /** Label shown in the menu for this setting. */

@@ -79,6 +79,8 @@ class VoiceLoop(
     faceThreshold: String = "",
     /** Seconds the mic stays open after each reply (follow_up_listen). "0"/"off" = old behaviour. */
     followUpListen: String = com.geeui.voice.session.FollowUpListen.DEFAULT,
+    /** Lecture en flux PCM de la voix (réglage tts_stream). Faux = chemin actuel MP3 + fichier + MediaPlayer. */
+    private val ttsStream: Boolean = false,
 ) {
     private val camera = if (vision) RobotCamera(audio) else null
     /** One photo per accepted wake, never stored; greets a known person before the answer. */
@@ -114,7 +116,12 @@ class VoiceLoop(
             kokoro,
         )
     private val clips = PlannedTts(plan, base, cosy)
-    private val player = PlayingTts(clips, cacheDir, audio) { plan.prosody }
+    // Flux PCM seulement sur le chemin Lemonade/Pocket : Phonon garde son MP3, et CosyVoice son WAV.
+    private val player = PlayingTts(
+        clips, cacheDir, audio, { plan.prosody },
+        streamSource = if (ttsStream && phonon.isBlank()) kokoro else null,
+        streamWanted = { plan.engine != com.geeui.voiceemo.TtsEngine.COSYVOICE },
+    )
     private val tts = TimingTts(player)
     private val gateway = LemonadeClient(sidecar.trimEnd('/') + "/v1", sttModel = sttModel, systemPrompt = "")
     private val lemonStt = LemonadeStt(client)
@@ -1376,6 +1383,10 @@ class PlayingTts(
     private val cacheDir: File,
     private val audio: Context,
     private val prosody: () -> com.geeui.voiceemo.Prosody = { com.geeui.voiceemo.Prosody.NEUTRAL },
+    /** Voix Lemonade capable d'ouvrir un flux PCM ; null = flux désactivé. */
+    private val streamSource: com.geeui.voice.engine.LemonadeTts? = null,
+    /** Faux quand la phrase est prévue pour un autre moteur (CosyVoice). */
+    private val streamWanted: () -> Boolean = { true },
 ) : TextToSpeech {
     private var player: MediaPlayer? = null
     private var track: AudioTrack? = null
@@ -1384,6 +1395,7 @@ class PlayingTts(
     private var started = false
     private var audible: (() -> Unit)? = null
     @Volatile private var envelope: com.geeui.voice.bus.SpeechEnvelope? = null
+    @Volatile private var activeStream: com.geeui.voice.engine.SpeechStream? = null
 
     override fun whenAudible(action: (() -> Unit)?) {
         audible = action
@@ -1393,6 +1405,15 @@ class PlayingTts(
         cancelled.set(false)
         VoiceHud.mode = "talk"
         ensureVolume()
+        val source = streamSource
+        if (source != null && streamWanted() && !cancelled.get()) {
+            if (speakStreamed(source, text, language)) return
+            if (cancelled.get()) {
+                if (VoiceHud.mode == "talk") VoiceHud.mode = "idle"
+                return
+            }
+            // Le flux a échoué avant le premier son : on reprend le chemin actuel (MP3, fichier, MediaPlayer).
+        }
         try {
             remote.speak(text, language)
         } catch (e: Exception) {
@@ -1421,6 +1442,10 @@ class PlayingTts(
     override fun stop() {
         cancelled.set(true)
         remote.stop()
+        try {
+            activeStream?.close()
+        } catch (_: Exception) {
+        }
         synchronized(gate) {
             releasePlayer()
             releaseTrack()
@@ -1524,6 +1549,248 @@ class PlayingTts(
         put(36, "data")
         le32(40, dataSize)
         return header + pcm
+    }
+
+    /**
+     * Lecture en flux PCM. Rend vrai si la phrase a été traitée (jouée, ou coupée après le début du son).
+     * Rend faux si le flux a échoué avant le premier son : l'appelant reprend alors le chemin MP3.
+     * Une réponse qui n'est pas du PCM (MP3, WAV) est jouée telle quelle par le chemin fichier, sans nouvelle requête.
+     */
+    private fun speakStreamed(source: com.geeui.voice.engine.LemonadeTts, text: String, language: String): Boolean {
+        val stream = try {
+            source.openStream(text, language)
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        activeStream = stream
+        var startedSound = false
+        var t: AudioTrack? = null
+        val aligner = com.geeui.voice.engine.PcmAligner()
+        val pending = java.io.ByteArrayOutputStream()
+        val collected = java.io.ByteArrayOutputStream()
+        var writtenBytes = 0L
+        val followMouth = RuxFaceLink.active(audio)
+        try {
+            if (!stream.ok) return false
+            val buf = ByteArray(8192)
+            // Premiers octets, pour reconnaître une réponse qui n'est pas du PCM.
+            val head = java.io.ByteArrayOutputStream()
+            while (head.size() < 12) {
+                val n = stream.read(buf)
+                if (n < 0) break
+                if (n > 0) head.write(buf, 0, n)
+            }
+            val first = head.toByteArray()
+            if (!com.geeui.voice.engine.PcmStream.acceptAsPcm(stream.contentType, first)) {
+                val rest = java.io.ByteArrayOutputStream()
+                rest.write(first)
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n < 0) break
+                    if (n > 0) rest.write(buf, 0, n)
+                }
+                val bytes = rest.toByteArray()
+                if (cancelled.get()) return true
+                val lead = String(bytes, 0, minOf(bytes.size, 16), Charsets.US_ASCII).trimStart()
+                if (bytes.isEmpty() || lead.startsWith("{") || lead.startsWith("<") || lead.startsWith("[")) return false
+                // Fichier complet reçu (par exemple MP3 de Kokoro) : chemin fichier actuel.
+                playReceivedFile(bytes)
+                return true
+            }
+
+            fun feed(chunk: ByteArray, len: Int) {
+                val even = aligner.push(chunk, len)
+                if (even.isEmpty()) return
+                collected.write(even)
+                if (followMouth) {
+                    envelope = try {
+                        com.geeui.voice.bus.SpeechEnvelope.fromPcm16(collected.toByteArray(), com.geeui.voice.engine.PcmStream.RATE, 1)
+                    } catch (_: Exception) {
+                        envelope
+                    }
+                }
+                if (!startedSound) {
+                    pending.write(even)
+                    if (pending.size() >= com.geeui.voice.engine.PcmStream.PREROLL_BYTES) {
+                        t = startPcmTrack()
+                        startedSound = t != null
+                        if (startedSound) writtenBytes += writeAll(t!!, pending.toByteArray())
+                        pending.reset()
+                    }
+                } else {
+                    writtenBytes += writeAll(t!!, even)
+                    sendMouthLevel(t!!)
+                }
+            }
+
+            feed(first, first.size)
+            var cut = false
+            try {
+                while (!cancelled.get()) {
+                    val n = stream.read(buf)
+                    if (n < 0) break
+                    if (n > 0) feed(buf, n)
+                }
+            } catch (_: Exception) {
+                cut = true
+            }
+            if (cancelled.get()) return true
+            if (!startedSound) {
+                val left = pending.toByteArray()
+                if (left.isEmpty()) return false // flux vide, ou coupé avant le son
+                t = startPcmTrack()
+                if (t == null) return false
+                startedSound = true
+                writtenBytes += writeAll(t!!, left)
+                pending.reset()
+            }
+            if (cut) VoiceHud.diag = "flux coupé après le début"
+            drainPcmTrack(t!!, writtenBytes, followMouth)
+            if (collected.size() > 0) {
+                try {
+                    File(cacheDir, "tts.wav").writeBytes(pcmToWav(collected.toByteArray(), com.geeui.voice.engine.PcmStream.RATE, 1))
+                } catch (_: Exception) {
+                }
+            }
+            return true
+        } catch (_: Exception) {
+            // Après le début du son, on ne rejoue pas la phrase.
+            return startedSound
+        } finally {
+            activeStream = null
+            stream.close()
+            if (startedSound || t != null) {
+                VoiceHud.hearAfter = System.currentTimeMillis() + 800
+                VoiceHud.playing = false
+                if (envelope != null && followMouth) RuxFaceLink.level(audio, 0f, 0)
+                envelope = null
+                if (cancelled.get()) VoiceHud.diag = "coupé (micro)"
+                if (VoiceHud.mode == "talk") VoiceHud.mode = "idle"
+                synchronized(gate) {
+                    if (track === t) releaseTrack()
+                    releaseBoost()
+                }
+            }
+        }
+    }
+
+    /** Joue un fichier complet déjà reçu, comme le chemin actuel. */
+    private fun playReceivedFile(bytes: ByteArray) {
+        VoiceHud.diag = "serveur ${bytes.size} o ${kindOf(bytes)}"
+        VoiceHud.line = VoiceHud.diag
+        val file = clipFile(bytes)
+        envelope = if (file.name.endsWith(".wav") && RuxFaceLink.active(audio)) {
+            try { com.geeui.voice.bus.SpeechEnvelope.fromWav(file.readBytes()) } catch (_: Exception) { null }
+        } else null
+        playWithPlayer(file)
+    }
+
+    /** Ouvre une piste PCM 16 bits mono 24 000 Hz en mode flux, et la démarre. */
+    private fun startPcmTrack(): AudioTrack? {
+        val rate = com.geeui.voice.engine.PcmStream.RATE
+        val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (min <= 0) return null
+        val size = maxOf(min, com.geeui.voice.engine.PcmStream.PREROLL_BYTES * 2)
+        val t = try {
+            AudioTrack(
+                speechAttrs(),
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(rate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+                size,
+                AudioTrack.MODE_STREAM,
+                AudioManager.AUDIO_SESSION_ID_GENERATE,
+            )
+        } catch (_: Exception) {
+            return null
+        }
+        if (t.state != AudioTrack.STATE_INITIALIZED) {
+            try { t.release() } catch (_: Exception) {}
+            return null
+        }
+        synchronized(gate) {
+            if (cancelled.get()) {
+                t.release()
+                return null
+            }
+            track = t
+        }
+        shapeTrack(t)
+        VoiceHud.playing = true
+        t.play()
+        val action = audible
+        audible = null
+        action?.invoke()
+        return t
+    }
+
+    /** Écrit tout le bloc dans la piste. Rend le nombre d'octets écrits. */
+    private fun writeAll(t: AudioTrack, data: ByteArray): Long {
+        var off = 0
+        while (off < data.size && !cancelled.get()) {
+            val n = t.write(data, off, data.size - off)
+            if (n <= 0) break
+            off += n
+        }
+        return off.toLong()
+    }
+
+    /** Attend que les échantillons écrits soient joués, en suivant la position réelle de la piste. */
+    private fun drainPcmTrack(t: AudioTrack, writtenBytes: Long, followMouth: Boolean) {
+        val frames = writtenBytes / 2
+        val began = System.currentTimeMillis()
+        val limit = frames * 1000L / com.geeui.voice.engine.PcmStream.RATE + 3_000L
+        while (!cancelled.get()) {
+            val head = try { t.playbackHeadPosition.toLong() and 0xffffffffL } catch (_: Exception) { frames }
+            if (followMouth) sendMouthLevel(t)
+            if (head >= frames) break
+            if (System.currentTimeMillis() - began > limit) break
+            try {
+                Thread.sleep(com.geeui.voice.bus.RuxFaceProtocol.LEVEL_PERIOD_MS)
+            } catch (_: InterruptedException) {
+                break
+            }
+        }
+    }
+
+    /** Envoie à la bouche le volume du PCM à la position réellement jouée, avec l'avance habituelle de 50 ms. */
+    private fun sendMouthLevel(t: AudioTrack) {
+        val env = envelope ?: return
+        val head = try { t.playbackHeadPosition } catch (_: Exception) { return }
+        val ms = (head.toLong() * 1000L / com.geeui.voice.engine.PcmStream.RATE).toInt()
+        RuxFaceLink.level(audio, env.at(ms + LEVEL_LEAD_MS))
+    }
+
+    /**
+     * Prosodie sur AudioTrack : la vitesse seulement si le serveur ne l'a pas déjà appliquée, et le gain.
+     * AudioTrack n'a pas de réglage de hauteur séparé : la hauteur de MediaPlayer n'est pas reproduite.
+     */
+    private fun shapeTrack(t: AudioTrack) {
+        val p = prosody()
+        if (p.isNeutral) return
+        val speed = if (remote.speedApplied) 1f else p.speed
+        if (speed != 1f) {
+            try {
+                t.playbackRate = (com.geeui.voice.engine.PcmStream.RATE * speed).toInt().coerceAtLeast(1)
+            } catch (e: Exception) {
+                VoiceHud.diag = "prosodie: ${e.javaClass.simpleName}"
+            }
+        }
+        try {
+            if (p.gain < 1f) {
+                t.setVolume(p.gain)
+            } else if (p.gain > 1f) {
+                val mB = (2000.0 * kotlin.math.log10(p.gain.toDouble())).toInt()
+                boost = android.media.audiofx.LoudnessEnhancer(t.audioSessionId).apply {
+                    setTargetGain(mB)
+                    enabled = true
+                }
+            }
+        } catch (e: Exception) {
+            VoiceHud.diag = "gain: ${e.javaClass.simpleName}"
+        }
     }
 
     /** Plays a file with the usual player, and sends the volume to RuxFace if an envelope is available. */
