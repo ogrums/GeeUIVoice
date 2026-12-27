@@ -46,6 +46,22 @@ object EmotionProsody {
         val k = strength(score)
         if (k == 0f) return Prosody.NEUTRAL
         fun mix(v: Float) = 1f + (v - 1f) * k
-        return Prosody(speed = mix(full.speed), pitch = mix(full.pitch), gain = mix(full.gain))
+        return withEnergyBias(Prosody(speed = mix(full.speed), pitch = mix(full.pitch), gain = mix(full.gain)), moodEnergy)
+    }
+
+    /** Optional slow mood energy (0..1, 0.65 = neutral). Adds at most ±6% speed/pitch bias. */
+    @Volatile
+    var moodEnergy: Float = 0.65f
+
+    /** Applies a gentle energy bias around 0.65 without changing a neutral setting. */
+    fun withEnergyBias(base: Prosody, energy: Float): Prosody {
+        val delta = (energy.coerceIn(0f, 1f) - 0.65f)
+        if (kotlin.math.abs(delta) < 0.02f) return base
+        val factor = (1f + delta * 0.15f).coerceIn(0.94f, 1.06f)
+        return Prosody(
+            speed = (base.speed * factor).coerceIn(0.85f, 1.18f),
+            pitch = (base.pitch * (1f + (factor - 1f) * 0.6f)).coerceIn(0.90f, 1.15f),
+            gain = base.gain,
+        )
     }
 }
