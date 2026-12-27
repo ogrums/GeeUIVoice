@@ -24,6 +24,8 @@ class VoiceService : Service() {
     private var cosyModel = com.geeui.voice.engine.CosyTts.MODEL
     private var phonon = ""
     private var phononVoice = com.geeui.voice.engine.PhononTts.VOICE
+    /** Réglage tts_stream : on = lecture en flux PCM, off (défaut) = MP3 actuel. */
+    private var ttsStream = "off"
     private val vad = mutableMapOf<String, String?>()
     /** If false, the robot will never take a photo. */
     private var vision = true
@@ -99,6 +101,10 @@ class VoiceService : Service() {
             intent.getStringExtra("phonon_voice")?.let {
                 phononVoice = it.trim().ifEmpty { com.geeui.voice.engine.PhononTts.VOICE }
             }
+            // Le menu envoie toujours tts_stream ; sans extra, on garde la valeur enregistrée.
+            val streamExtra = intent.getStringExtra("tts_stream")?.trim()
+            ttsStream = if (!streamExtra.isNullOrEmpty()) streamExtra
+            else getSharedPreferences("geeui_voice", MODE_PRIVATE).getString("tts_stream", null)?.trim()?.ifEmpty { null } ?: "off"
             intent.getStringExtra("vision")?.let { vision = it.trim() !in setOf("0", "false", "non") }
             for (key in VAD_KEYS) intent.getStringExtra(key)?.let { vad[key] = it }
             intent.getStringExtra("initiative")?.let { initiative = it.trim() !in setOf("0", "false", "non") }
@@ -131,6 +137,7 @@ class VoiceService : Service() {
                 sidecar, cosyModel, phonon, phononVoice, initiative, listenMode, wakeWord,
                 listenFace, thinkFace, backendFace, idleFaces, idleInterval, vision, dobbyGate,
                 hermes, hermesToken, faceRecog, faceThreshold,
+                VoiceSettings.isOn(ttsStream),
             )
             loop?.start()
             VoiceHud.running = true

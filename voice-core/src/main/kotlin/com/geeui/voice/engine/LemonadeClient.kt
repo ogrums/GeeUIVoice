@@ -221,6 +221,30 @@ class LemonadeClient(
         }
     }
 
+    /**
+     * Demande la voix en PCM et rend la réponse ouverte, pour la lire morceau par morceau.
+     * Même modèle, même voix et même vitesse que [speech]. Null si la requête n'a pas pu partir.
+     * L'appelant ferme la réponse.
+     */
+    fun openSpeechStream(text: String, voice: String, speed: Float = 1f): SpeechStream? {
+        val model = resolveTts()
+        if (model.isBlank()) return null
+        val extra = speedField(speed)
+        val body = """{"model":"$model","input":${json(text)},"voice":${json(voice)}$extra,"response_format":"pcm"}"""
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = open("/audio/speech", "application/json", connectTimeoutMs = 2_000, readTimeoutMs = 60_000)
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            SpeechStream(conn, code, conn.contentType.orEmpty(), stream)
+        } catch (_: Exception) {
+            conn?.disconnect()
+            null
+        }
+    }
+
     /** Asks for a reply as it arrives, and forwards each piece of text as soon as it comes in. */
     fun chatStream(userText: String, onDelta: (String) -> Unit) {
         val model = resolveChat()
@@ -405,6 +429,17 @@ class LemonadeTts(
         val speed = plan?.prosody?.speed ?: 1f
         lastAudio = client.speech(text, chosen, speed)
         speedApplied = speed != 1f
+    }
+
+    /** Même voix que [speak] : celle réglée, sinon ff_siwis en français et af_heart en anglais. */
+    fun streamVoice(language: String): String = voice.ifBlank { if (language == "en") "af_heart" else "ff_siwis" }
+
+    /** Ouvre la voix en flux PCM, avec la vitesse d'émotion demandée au serveur comme pour [speak]. */
+    fun openStream(text: String, language: String): SpeechStream? {
+        val speed = plan?.prosody?.speed ?: 1f
+        val opened = client.openSpeechStream(text, streamVoice(language), speed)
+        if (opened != null) speedApplied = speed != 1f
+        return opened
     }
 
     override fun stop() {

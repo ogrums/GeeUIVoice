@@ -35,6 +35,7 @@ object VoiceSettings {
         "shutter_fx" to "off",
         "face_recog" to "off",
         "face_threshold" to "",
+        "tts_stream" to "off",
     )
 
     private val labels = mapOf(
@@ -62,6 +63,7 @@ object VoiceSettings {
         "shutter_fx" to "Animation « photo prise » avec RuxFace (off, video = son de la vidéo, ia = son IA)",
         "face_recog" to "Reconnaissance des visages au réveil (off, on ; NPU, rien ne sort du robot)",
         "face_threshold" to "Seuil visage (vide = 0.40, entre 0.2 et 0.9)",
+        "tts_stream" to "Voix en flux PCM (off = MP3 actuel, on = flux si le serveur envoie du PCM ; repli MP3)",
     )
 
     private val extras = mapOf(
@@ -89,6 +91,7 @@ object VoiceSettings {
         "shutter_fx" to "shutter_fx",
         "face_recog" to "face_recog",
         "face_threshold" to "face_threshold",
+        "tts_stream" to "tts_stream",
     )
 
     /** Label shown in the menu for this setting. */
