@@ -37,9 +37,9 @@ object VoiceSettings {
         "face_threshold" to "",
         "follow_up_listen" to "8",
         "tts_stream" to "on",
-        "robot_ws" to "on",
+        "robot_ws" to "off",
         "robot_ws_token" to "",
-        "face_lipsync" to "on",
+        "face_lipsync" to "off",
     )
 
     private val labels = mapOf(
@@ -66,6 +66,9 @@ object VoiceSettings {
         "face_threshold" to "Seuil visage (vide = 0.40, entre 0.2 et 0.9)",
         "follow_up_listen" to "Écoute après chaque réponse, en secondes (défaut 8, 0 ou off = désactivé)",
         "tts_stream" to "Voix en flux PCM via sidecar (on = flux PCM avec repli MP3, off = MP3)",
+        "robot_ws" to "Canal robot-ws avec le sidecar (on, off par défaut)",
+        "robot_ws_token" to "Jeton robot-ws (vide = aucun)",
+        "face_lipsync" to "Synchronisation des lèvres de RuxFace (on, off par défaut)",
     )
 
     private val extras = mapOf(
@@ -95,6 +98,9 @@ object VoiceSettings {
         "face_threshold" to "face_threshold",
         "follow_up_listen" to "follow_up_listen",
         "tts_stream" to "tts_stream",
+        "robot_ws" to "robot_ws",
+        "robot_ws_token" to "robot_ws_token",
+        "face_lipsync" to "face_lipsync",
     )
 
     /** Label shown in the menu for this setting. */
