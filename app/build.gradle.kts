@@ -50,6 +50,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":voice-core"))
     implementation(project(":emotion-core"))
     // Vosk (Apache-2.0) for the on-device « Hey Dobby » wake word.
