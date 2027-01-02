@@ -37,6 +37,9 @@ object VoiceSettings {
         "face_threshold" to "",
         "follow_up_listen" to "8",
         "tts_stream" to "off",
+        "robot_ws" to "off",
+        "robot_ws_token" to "",
+        "face_lipsync" to "off",
     )
 
     private val labels = mapOf(

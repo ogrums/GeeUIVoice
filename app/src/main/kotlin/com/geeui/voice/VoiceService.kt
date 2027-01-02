@@ -13,6 +13,9 @@ import com.geeui.voice.audio.VadConfig
 /** The app service: it starts and stops the voice loop, reads the launch options (servers, faces, wake word, and so on), and stays reachable for tests. */
 class VoiceService : Service() {
     private var loop: VoiceLoop? = null
+    private var robotWs: com.geeui.voice.bus.RobotWsClient? = null
+    private var robotWsOn = false
+    private var robotWsToken = ""
     private val outDir: java.io.File? get() = getExternalFilesDir("voicetest")
     private var host = "http://nimbus:13305/api/v1"
     private var model = com.geeui.voiceemo.HostConfig.STT
@@ -133,9 +136,14 @@ class VoiceService : Service() {
             intent.getStringExtra("face_backend")?.let { RuxFaceLink.backend = com.geeui.voice.bus.FaceBackend.parse(it) }
             intent.getStringExtra("shutter_fx")?.let { RuxFaceLink.shutterFx = com.geeui.voice.bus.ShutterFx.parse(it) }
             intent.getStringExtra("follow_up_listen")?.let { followUpListen = it }
+            intent.getStringExtra("robot_ws")?.let { robotWsOn = VoiceSettings.isOn(it) }
+            intent.getStringExtra("robot_ws_token")?.let { robotWsToken = it.trim() }
             loop?.stop()
+            robotWs?.stop()
+            robotWs = null
+            val bus = AidlBus(this)
             loop = VoiceLoop(
-                AidlBus(this), host, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,
+                bus, host, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,
                 sidecar, cosyModel, phonon, phononVoice, initiative, listenMode, wakeWord,
                 listenFace, thinkFace, backendFace, idleFaces, idleInterval, vision, dobbyGate,
                 hermes, hermesToken, faceRecog, faceThreshold,
@@ -143,6 +151,14 @@ class VoiceService : Service() {
                 VoiceSettings.isOn(ttsStream),
             )
             loop?.start()
+            if (robotWsOn) {
+                robotWs = com.geeui.voice.bus.RobotWsClient(
+                    sidecarUrl = sidecar,
+                    bus = bus,
+                    token = robotWsToken,
+                    log = { EventLog.add(it) },
+                ).also { it.start() }
+            }
             VoiceHud.running = true
         }
         return START_STICKY
@@ -152,6 +168,8 @@ class VoiceService : Service() {
     private fun stopMic() {
         loop?.stop()
         loop = null
+        robotWs?.stop()
+        robotWs = null
         VoiceHud.running = false
         VoiceHud.mode = "idle"
         VoiceHud.level = 0f
@@ -164,6 +182,8 @@ class VoiceService : Service() {
         if (instance === this) instance = null
         loop?.stop()
         loop = null
+        robotWs?.stop()
+        robotWs = null
         VoiceHud.running = false
         super.onDestroy()
     }

@@ -123,6 +123,13 @@ class AidlBus(context: Context) : RobotBus, ServiceConnection {
     }
 
     /** Records the requested face. In RuxFace mode, no video is sent to GeeUIFace (RuxFace already draws it). Otherwise the request is queued for the robot service. */
+    /** Relays fine RuxFace parameters (eyes, blush, look, mouth, action) when RuxFace is active. */
+    override fun showFaceParams(paramsJson: String) {
+        if (RuxFaceLink.active(appContext)) {
+            RuxFaceLink.params(appContext, paramsJson)
+        }
+    }
+
     override fun showFace(faceId: String) {
         VoiceHud.recordFace(faceId)
         // RuxFace backend: the face on screen is computed from VoiceHud and sent to RuxFace by VoiceLoop;
