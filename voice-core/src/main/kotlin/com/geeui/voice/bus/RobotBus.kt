@@ -13,6 +13,8 @@ interface RobotBus {
     fun controlMotion(number: Int, step: Int, speed: Int)
     /** Shows a face, identified by its code (for example h0059). */
     fun showFace(faceId: String)
+    /** Sends fine RuxFace parameters (eyes, blush, look, mouth, action) as a JSON string. */
+    fun showFaceParams(paramsJson: String) {}
     /** Moves the ears: gesture type, steps, speed, and angle. */
     fun ears(cmd: Int, step: Int, speedMs: Int, angle: Int)
     /** Turns the antenna light on or off, with a numbered colour. */

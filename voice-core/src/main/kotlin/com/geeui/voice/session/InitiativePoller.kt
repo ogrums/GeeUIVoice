@@ -6,6 +6,9 @@ import com.geeui.voice.engine.jsonUnquote
 /** A sentence the sidecar wants the robot to say, with its id and its type. */
 data class Initiative(val id: String, val kind: String, val text: String)
 
+/** Slow mood snapshot parsed from the sidecar reply (label plus optional 0..1 axes). */
+data class MoodVector(val label: String, val energy: Float, val valence: Float, val curiosity: Float)
+
 /** At rest, asks the sidecar whether there is something to say first (a reminder, a follow-up). A network error does not interrupt anything: we simply say nothing this time. */
 class InitiativePoller(
     private val fetch: () -> String?,
@@ -13,6 +16,7 @@ class InitiativePoller(
     private val idle: () -> Boolean,
     private val say: (String) -> Unit,
     private val onMood: (String) -> Unit = {},
+    private val onMoodVector: (MoodVector) -> Unit = {},
 ) {
     /** Looks up an initiative, has it spoken, and marks it as handled. Returns the spoken item, or nothing. */
     fun poll(): Initiative? {
@@ -25,6 +29,12 @@ class InitiativePoller(
         parseMood(raw)?.let { label ->
             try {
                 onMood(label)
+            } catch (_: Exception) {
+            }
+        }
+        parseMoodVector(raw)?.let { mv ->
+            try {
+                onMoodVector(mv)
             } catch (_: Exception) {
             }
         }
@@ -70,6 +80,36 @@ class InitiativePoller(
                 i = close + 1
             }
             return out
+        }
+
+        /** Reads the full slow mood vector (label + energy/valence/curiosity) when present in the sidecar reply. */
+        fun parseMoodVector(raw: String): MoodVector? {
+            val at = raw.indexOf("\"mood\"")
+            if (at < 0) return null
+            val open = raw.indexOf('{', at)
+            if (open < 0) return null
+            val close = objectEnd(raw, open)
+            if (close < 0) return null
+            val obj = raw.substring(open, close + 1)
+            val label = field(obj, "label")?.takeIf { it.isNotBlank() } ?: return null
+            val energy = numberField(obj, "energy") ?: return null
+            val valence = numberField(obj, "valence") ?: return null
+            val curiosity = numberField(obj, "curiosity") ?: return null
+            return MoodVector(label, energy.coerceIn(0f, 1f), valence.coerceIn(0f, 1f), curiosity.coerceIn(0f, 1f))
+        }
+
+        /** Reads a numeric field in a simple JSON object. */
+        private fun numberField(obj: String, key: String): Float? {
+            val marker = "\"$key\""
+            var at = obj.indexOf(marker)
+            if (at < 0) return null
+            at = obj.indexOf(':', at + marker.length)
+            if (at < 0) return null
+            val rest = obj.substring(at + 1).trimStart()
+            var end = 0
+            while (end < rest.length && (rest[end] in '0'..'9' || rest[end] == '.' || rest[end] == '-' || rest[end] == '+')) end++
+            if (end == 0) return null
+            return rest.substring(0, end).toFloatOrNull()
         }
 
         /** Reads the robot’s mood in the same reply, or nothing if the sidecar does not send one. */
