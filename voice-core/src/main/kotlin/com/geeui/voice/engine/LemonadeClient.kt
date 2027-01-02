@@ -456,7 +456,7 @@ class LemonadeStt(private val client: LemonadeClient) : SpeechToText {
 /** Transcription through the sidecar, which also brings back the voice emotion and the person’s identity. On failure, it falls back to Lemonade. */
 class EmotionStt(
     private val sidecar: LemonadeClient,
-    private val fallback: LemonadeStt,
+    private val fallback: SpeechToText? = null,
     private val onSidecarResult: (Boolean) -> Unit = {},
 ) : SpeechToText {
     /** Last heard emotion, already shaped for the rest of the app. */
@@ -479,7 +479,11 @@ class EmotionStt(
 
     /** Sends the recording to transcribe and returns the text. Also updates the heard emotion and the speaker identity when the server provides them. */
     override fun transcribe(pcm16le: ByteArray, sampleRate: Int): String {
-        val raw = sidecar.transcribe(pcm16le)
+        val raw = try {
+            sidecar.transcribe(pcm16le)
+        } catch (e: Exception) {
+            "ERR " + (e.message ?: e.javaClass.simpleName)
+        }
         return if (!raw.startsWith("ERR ") && !raw.startsWith("<") && !raw.startsWith("{")) {
             lastAudioAffect = com.geeui.voiceemo.Affect(
                 com.geeui.voiceemo.Emotion.parse(sidecar.lastAudioEmotion),
@@ -490,7 +494,7 @@ class EmotionStt(
         } else {
             lastAudioAffect = com.geeui.voiceemo.Affect.UNKNOWN
             onSidecarResult(false)
-            fallback.transcribe(pcm16le, sampleRate)
+            fallback?.transcribe(pcm16le, sampleRate) ?: ""
         }
     }
 }

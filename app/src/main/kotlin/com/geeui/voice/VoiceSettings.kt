@@ -10,15 +10,15 @@ object VoiceSettings {
     private const val FILE = "geeui_voice"
     private const val SCHEMA = "faces_schema"
 
+    /** Anciens réglages d'adresses directes : encore lus pour compatibilité / retour arrière, jamais utilisés en appel direct. */
+    val LEGACY_KEYS = listOf("lemonade", "phonon", "phonon_voice")
+
     val fields = listOf(
-        "lemonade" to HostConfig.LEMONADE,
         "sidecar" to HostConfig.SIDECAR,
         "stt" to HostConfig.STT,
         "chat" to HostConfig.CHAT,
         "tts" to HostConfig.KOKORO,
         "cosy" to HostConfig.COSY,
-        "phonon" to "",
-        "phonon_voice" to com.geeui.voice.engine.PhononTts.VOICE,
         "listen_mode" to "auto",
         "wake_word" to "both",
         "listen_face" to "h0347",
@@ -36,21 +36,18 @@ object VoiceSettings {
         "face_recog" to "off",
         "face_threshold" to "",
         "follow_up_listen" to "8",
-        "tts_stream" to "off",
-        "robot_ws" to "off",
+        "tts_stream" to "on",
+        "robot_ws" to "on",
         "robot_ws_token" to "",
-        "face_lipsync" to "off",
+        "face_lipsync" to "on",
     )
 
     private val labels = mapOf(
-        "lemonade" to "Lemonade",
-        "sidecar" to "CosyVoice",
-        "stt" to "STT",
-        "chat" to "Chat",
-        "tts" to "TTS",
+        "sidecar" to "Sidecar (serveur unique : chat, STT, voix, Hermes)",
+        "stt" to "STT (défaut côté sidecar)",
+        "chat" to "Chat (défaut côté sidecar)",
+        "tts" to "TTS (défaut côté sidecar)",
         "cosy" to "Modèle Cosy",
-        "phonon" to "Phonon (vide = Kokoro)",
-        "phonon_voice" to "Voix Phonon",
         "listen_mode" to "Écoute (auto, wake, continuous)",
         "wake_word" to "Mot de réveil (hirux, dobby, both)",
         "listen_face" to "Visage écoute (h0347)",
@@ -68,7 +65,7 @@ object VoiceSettings {
         "face_recog" to "Reconnaissance des visages au réveil (off, on ; NPU, rien ne sort du robot)",
         "face_threshold" to "Seuil visage (vide = 0.40, entre 0.2 et 0.9)",
         "follow_up_listen" to "Écoute après chaque réponse, en secondes (défaut 8, 0 ou off = désactivé)",
-        "tts_stream" to "Voix en flux PCM (off = MP3 actuel, on = flux si le serveur envoie du PCM ; repli MP3)",
+        "tts_stream" to "Voix en flux PCM via sidecar (on = flux PCM avec repli MP3, off = MP3)",
     )
 
     private val extras = mapOf(
@@ -158,6 +155,22 @@ object VoiceSettings {
             val raw = if (key in FACE_KEYS && fromIntent != null) fromIntent else saved ?: fromIntent ?: fallback
             key to if (key == "lemonade" || key == "sidecar" || key == "phonon") raw.trimEnd('/') else raw
         }
+    }
+
+    /**
+     * Lit les anciens réglages (lemonade, phonon, phonon_voice) sans les effacer ni les utiliser
+     * pour des appels directs, afin de ne rien casser et de préserver un éventuel retour arrière.
+     */
+    fun readLegacy(context: Context, intent: Intent?): Map<String, String> {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val out = mutableMapOf<String, String>()
+        for (key in LEGACY_KEYS) {
+            val saved = prefs.getString(key, null)?.trim()?.takeIf { it.isNotEmpty() }
+            val fromIntent = intent?.getStringExtra(extra(key))?.trim()?.takeIf { it.isNotEmpty() }
+            val value = saved ?: fromIntent
+            if (!value.isNullOrEmpty()) out[key] = value.trimEnd('/')
+        }
+        return out
     }
 
     /** Saves all of the menu settings. */

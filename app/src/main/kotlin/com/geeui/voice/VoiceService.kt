@@ -17,7 +17,6 @@ class VoiceService : Service() {
     private var robotWsOn = false
     private var robotWsToken = ""
     private val outDir: java.io.File? get() = getExternalFilesDir("voicetest")
-    private var host = "http://nimbus:13305/api/v1"
     private var model = com.geeui.voiceemo.HostConfig.STT
     private var chat = "gemma4e-flash-e2b-FLM"
     private var tts = "kokoro-v1"
@@ -25,10 +24,8 @@ class VoiceService : Service() {
     private var prompt = com.geeui.voice.engine.LemonadeClient.SPOKEN + " " + com.geeui.voiceemo.FRENCH_EMOTION_SYSTEM_PROMPT
     private var sidecar = com.geeui.voiceemo.HostConfig.SIDECAR
     private var cosyModel = com.geeui.voice.engine.CosyTts.MODEL
-    private var phonon = ""
-    private var phononVoice = com.geeui.voice.engine.PhononTts.VOICE
-    /** Réglage tts_stream : on = lecture en flux PCM, off (défaut) = MP3 actuel. */
-    private var ttsStream = "off"
+    /** Réglage tts_stream : on (défaut) = lecture en flux PCM via sidecar avec repli MP3, off = MP3. */
+    private var ttsStream = "on"
     private val vad = mutableMapOf<String, String?>()
     /** If false, the robot will never take a photo. */
     private var vision = true
@@ -91,24 +88,24 @@ class VoiceService : Service() {
             return START_STICKY
         }
         if (intent?.action == ACTION_START) {
-            intent.getStringExtra("host")?.let { host = it }
+            // Anciens réglages (host/lemonade, phonon) lus sans erreur mais ignorés : tout passe par le sidecar.
+            val legacy = VoiceSettings.readLegacy(this, intent)
+            if (legacy.isNotEmpty()) {
+                EventLog.add("réglages directs ignorés (${legacy.keys.joinToString(",")}) : tout passe par le sidecar")
+            }
             intent.getStringExtra("model")?.let { model = it }
             intent.getStringExtra("chat")?.let { chat = it }
             intent.getStringExtra("tts")?.let { tts = it }
             intent.getStringExtra("voice")?.let { voice = it }
             intent.getStringExtra("prompt")?.let { prompt = it }
-            intent.getStringExtra("sidecar")?.let {
-                sidecar = com.geeui.voiceemo.HostConfig.orDefault(it, com.geeui.voiceemo.HostConfig.SIDECAR)
-            }
+            val sidecarExtra = intent.getStringExtra("sidecar")
+            val sidecarSaved = getSharedPreferences("geeui_voice", MODE_PRIVATE).getString("sidecar", null)
+            sidecar = com.geeui.voice.engine.SidecarEndpoint.baseUrl(sidecarExtra ?: sidecarSaved)
             intent.getStringExtra("cosy_model")?.let { cosyModel = it }
-            intent.getStringExtra("phonon")?.let { phonon = it.trim().trimEnd('/') }
-            intent.getStringExtra("phonon_voice")?.let {
-                phononVoice = it.trim().ifEmpty { com.geeui.voice.engine.PhononTts.VOICE }
-            }
-            // Le menu envoie toujours tts_stream ; sans extra, on garde la valeur enregistrée.
+            // Le menu envoie toujours tts_stream ; sans extra, on garde la valeur enregistrée (on par défaut).
             val streamExtra = intent.getStringExtra("tts_stream")?.trim()
             ttsStream = if (!streamExtra.isNullOrEmpty()) streamExtra
-            else getSharedPreferences("geeui_voice", MODE_PRIVATE).getString("tts_stream", null)?.trim()?.ifEmpty { null } ?: "off"
+            else getSharedPreferences("geeui_voice", MODE_PRIVATE).getString("tts_stream", null)?.trim()?.ifEmpty { null } ?: "on"
             intent.getStringExtra("vision")?.let { vision = it.trim() !in setOf("0", "false", "non") }
             for (key in VAD_KEYS) intent.getStringExtra(key)?.let { vad[key] = it }
             intent.getStringExtra("initiative")?.let { initiative = it.trim() !in setOf("0", "false", "non") }
