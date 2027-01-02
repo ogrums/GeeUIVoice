@@ -140,8 +140,8 @@ class VoiceService : Service() {
             robotWs = null
             val bus = AidlBus(this)
             loop = VoiceLoop(
-                bus, host, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,
-                sidecar, cosyModel, phonon, phononVoice, initiative, listenMode, wakeWord,
+                bus, cacheDir, VadConfig.from(vad).toVad(), model, chat, tts, voice, prompt, this,
+                sidecar, cosyModel, initiative, listenMode, wakeWord,
                 listenFace, thinkFace, backendFace, idleFaces, idleInterval, vision, dobbyGate,
                 hermes, hermesToken, faceRecog, faceThreshold,
                 followUpListen,
