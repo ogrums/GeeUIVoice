@@ -394,9 +394,9 @@ class VoiceActivity : Activity() {
         restTicket += 1
         VoiceHud.mode = "think"
         VoiceHud.line = "cosy $emotion"
-        val base = intent.getStringExtra("sidecar")?.trim()?.trimEnd('/')
-            .orEmpty()
-            .ifBlank { HostConfig.SIDECAR }
+        val base = com.geeui.voice.engine.SidecarEndpoint.baseUrl(
+            VoiceSettings.effective(this, intent)["sidecar"],
+        )
         Thread {
             val audio = try {
                 postCosy(base, CosyTts.MODEL, line, emotion)

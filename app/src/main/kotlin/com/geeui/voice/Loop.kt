@@ -14,8 +14,8 @@ import com.geeui.voice.audio.VadConfig
 import com.geeui.voice.engine.CosyTts
 import com.geeui.voice.engine.LemonadeChat
 import com.geeui.voice.engine.LemonadeClient
-import com.geeui.voice.engine.LemonadeStt
 import com.geeui.voice.engine.EmotionStt
+import com.geeui.voice.engine.SidecarEndpoint
 import com.geeui.voice.engine.LemonadeTts
 import com.geeui.voice.engine.PlannedTts
 import com.geeui.voice.engine.TextToSpeech
@@ -44,7 +44,6 @@ import java.util.concurrent.atomic.AtomicLong
 /** Main robot loop: it listens, transcribes, chats, speaks, changes the face, and watches the antenna light. It is started and stopped with the service. */
 class VoiceLoop(
     private val bus: com.geeui.voice.bus.RobotBus,
-    baseUrl: String,
     private val cacheDir: File,
     vad: EnergyVad = VadConfig().toVad(),
     sttModel: String = "Whisper-Small",
@@ -53,10 +52,8 @@ class VoiceLoop(
     voice: String = "",
     prompt: String = com.geeui.voice.engine.LemonadeClient.SPOKEN,
     audio: Context,
-    private val sidecar: String = com.geeui.voiceemo.HostConfig.SIDECAR,
+    sidecarRaw: String = com.geeui.voiceemo.HostConfig.SIDECAR,
     cosyModel: String = CosyTts.MODEL,
-    phonon: String = "",
-    phononVoice: String = com.geeui.voice.engine.PhononTts.VOICE,
     /** Ask the sidecar every 15 s, when idle, if the robot should speak first. */
     private val initiative: Boolean = true,
     listenMode: String = "auto",
@@ -94,9 +91,11 @@ class VoiceLoop(
             }
         }
     } else null
+    private val sidecar = SidecarEndpoint.baseUrl(sidecarRaw)
     private val appContext = audio
+    /** Client unique vers le sidecar (<sidecar>/v1) : chat, liste des modèles, STT et voix. */
     private val client = LemonadeClient(
-        baseUrl,
+        SidecarEndpoint.v1(sidecar),
         sttModel = sttModel,
         chatModel = chatModel,
         ttsModel = ttsModel,
@@ -104,29 +103,26 @@ class VoiceLoop(
     )
     private val plan = TtsPlan()
     private val sidecarOk = AtomicLong(0)
-    private val kokoro = LemonadeTts(client, voice, plan)
+    /** Mis à jour uniquement quand GET /health renvoie 2xx ET cosyvoice_enabled=true. */
+    private val cosyOk = AtomicLong(0)
+    private val sidecarTts = LemonadeTts(client, voice, plan)
     private val cosy = CosyTts(plan) { text, emotion ->
         postCosy(sidecar, cosyModel, text, emotion)
     }
-    /** Phonon (Docker on nimbus) replaces Kokoro when its address is set; Kokoro stays the fallback. */
-    private val base: com.geeui.voice.engine.ClipTts =
-        if (phonon.isBlank()) kokoro
-        else com.geeui.voice.engine.FallbackTts(
-            com.geeui.voice.engine.PhononTts(phononVoice) { body -> postSpeech(phonon, body) },
-            kokoro,
-        )
-    private val clips = PlannedTts(plan, base, cosy)
-    // Flux PCM seulement sur le chemin Lemonade/Pocket : Phonon garde son MP3, et CosyVoice son WAV.
+    private val clips = PlannedTts(plan, sidecarTts, cosy)
+    // Voix via le sidecar (/v1/audio/speech) : flux PCM avec repli MP3 automatique, sauf si CosyVoice est actif.
     private val player = PlayingTts(
         clips, cacheDir, audio, { plan.prosody },
-        streamSource = if (ttsStream && phonon.isBlank()) kokoro else null,
+        streamSource = if (ttsStream) sidecarTts else null,
         streamWanted = { plan.engine != com.geeui.voiceemo.TtsEngine.COSYVOICE },
     )
     private val tts = TimingTts(player)
-    private val gateway = LemonadeClient(sidecar.trimEnd('/') + "/v1", sttModel = sttModel, systemPrompt = "")
-    private val lemonStt = LemonadeStt(client)
-    private val stt = EmotionStt(gateway, lemonStt) { ok ->
-        if (!ok) sidecarOk.set(0)
+    // Transcription uniquement par le sidecar, sans repli direct vers Lemonade.
+    private val stt = EmotionStt(client, fallback = null) { ok ->
+        if (!ok) {
+            sidecarOk.set(0)
+            cosyOk.set(0)
+        }
     }
     private val timingChat = TimingChat(LemonadeChat(client))
     private val hermesDesk = if (hermes && sidecar.isNotBlank()) {
@@ -183,7 +179,7 @@ class VoiceLoop(
         sidecarOkAt = {
             val now = System.currentTimeMillis()
             if (sidecar.isNotBlank() && now - sidecarOk.get() > 5_000L) pingSidecar(sidecar)
-            sidecarOk.get()
+            cosyOk.get()
         },
     )
     private val live = LiveTurn(vad, stt, tts, session)
@@ -1094,10 +1090,18 @@ class VoiceLoop(
         lexPaused = false
     }
 
-    /** Checks that the sidecar answers, to know whether the expressive voice and other services are available. */
+    /** Vérifie GET /health sur le sidecar et n'active CosyVoice que si cosyvoice_enabled=true. */
     private fun pingSidecar(base: String) {
-        val code = httpGetCode(base.trimEnd('/') + "/health", 800, 800).first
-        if (code in 200..299) sidecarOk.set(System.currentTimeMillis())
+        val (code, body) = httpGetCode(base.trimEnd('/') + "/health", 800, 800)
+        val health = SidecarEndpoint.parseHealth(code, body)
+        val now = System.currentTimeMillis()
+        if (health.ok) {
+            sidecarOk.set(now)
+            if (health.cosyVoiceEnabled) cosyOk.set(now) else cosyOk.set(0)
+        } else {
+            sidecarOk.set(0)
+            cosyOk.set(0)
+        }
     }
 
     /** Starts a microphone probe and writes the result into the requested folder. */
